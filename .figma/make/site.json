@@ -1,0 +1,10 @@
+{
+  "description": "Catálogo digital de recursos de pensamento computacional e mídias digitais para escolas, com ferramentas para educadores e gestão de atividades por bolsistas e orientadores.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
