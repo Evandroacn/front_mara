@@ -3,7 +3,7 @@ export type LegalDocumentId = 'termos' | 'privacidade' | 'contato'
 export interface LegalDocument {
   id: LegalDocumentId
   title: string
-  updatedAt: string
+  updatedAt?: string
   sections: { heading: string; paragraphs: string[] }[]
 }
 
@@ -62,10 +62,9 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocument> = {
   contato: {
     id: 'contato',
     title: 'Contato da equipe',
-    updatedAt: '10 de março de 2026',
     sections: [
       {
-        heading: 'Coordenação',
+        heading: 'Professora responsável pelo projeto',
         paragraphs: ['Profa. Mara Franklin Bonates', 'mara.bonates@virtual.ufc.br'],
       },
       {
@@ -74,10 +73,6 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocument> = {
           'Instituto UFC Virtual — Campus do Pici, Bloco 901',
           'Av. Humberto Monte, s/n — Fortaleza, CE, 60440-554',
         ],
-      },
-      {
-        heading: 'Atendimento',
-        paragraphs: ['Respondemos em até 5 dias úteis, de segunda a sexta-feira.'],
       },
     ],
   },

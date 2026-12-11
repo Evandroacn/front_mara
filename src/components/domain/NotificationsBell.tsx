@@ -75,23 +75,13 @@ export default function NotificationsBell() {
 
   return (
     <>
-      <div className="relative inline-flex shrink-0">
-        <IconButton
+      <IconButton
         label="Notificações"
         icon={<Bell strokeWidth={ICON_STROKE} />}
         size="lg"
         badgeCount={unreadCount}
         onClick={handleOpenModal}
       />
-        {unreadCount > 0 && (
-          <span
-            aria-hidden
-            className="pointer-events-none absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-secondary-500 px-1 text-caption font-bold text-on-secondary ring-2 ring-neutral-100"
-          >
-            {unreadCount > 99 ? '99+' : unreadCount}
-          </span>
-        )}
-      </div>
 
       <Modal
         open={open}
@@ -143,7 +133,7 @@ export default function NotificationsBell() {
         ) : items.length === 0 ? (
           <p className="py-10 text-center body-medium text-neutral-600">Nenhuma notificação por enquanto.</p>
         ) : (
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-2.5">
             {items.map((notification) => (
               <NotificationItem
                 key={notification.id}

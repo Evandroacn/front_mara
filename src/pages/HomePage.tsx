@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, CircleCheck, CircleSlash, Users } from 'lucide-react'
+import { ArrowLeft, ArrowRight } from 'lucide-react'
 import PublicHeader from '@/components/layout/PublicHeader'
 import PublicFooter from '@/components/layout/PublicFooter'
 import ActivityCard from '@/components/domain/ActivityCard'
@@ -8,10 +8,8 @@ import FaqAccordion from '@/components/domain/FaqAccordion'
 import Button from '@/components/ui/Button'
 import IconButton from '@/components/ui/IconButton'
 import AlertBanner from '@/components/ui/AlertBanner'
-import Avatar from '@/components/ui/Avatar'
-import Modal from '@/components/overlays/Modal'
 import { activitiesService } from '@/services/activitiesService'
-import { ABOUT_DETAILS, ABOUT_PARAGRAPHS } from '@/content/about'
+import { ABOUT_PARAGRAPHS } from '@/content/about'
 import type { Activity } from '@/types'
 import { cn } from '@/lib/cn'
 import { ICON_STROKE } from '@/lib/icons'
@@ -84,7 +82,6 @@ function ActivitiesCarousel() {
     setItems(null)
     activitiesService
       .listPublic()
-      // Garantia extra: somente publicadas e não excluídas/arquivadas.
       .then(({ items }) => setItems(items.filter((a) => a.status === 'publicada' && !a.deletedAt)))
       .catch(() => setError(true))
   }, [])
@@ -199,88 +196,7 @@ function ActivitiesCarousel() {
 
 /* ------------------------------------------------------------------ */
 
-function AboutModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { objective, goals, license, team } = ABOUT_DETAILS
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      size="lg"
-      title="Sobre o projeto"
-      description="Pensamento Computacional e Mídias Digitais nas Escolas do Ensino Básico · UFC / Instituto UFC Virtual"
-      footer={<Button onClick={onClose}>Entendi</Button>}
-    >
-      <div className="flex flex-col gap-8 pb-2">
-        <section className="flex flex-col gap-3">
-          <h3 className="title-h4 text-primary-600">Objetivo</h3>
-          <p className="body-medium text-on-surface-variant">{objective}</p>
-          <ul className="flex flex-col gap-2">
-            {goals.map((goal) => (
-              <li key={goal} className="flex items-start gap-2.5 body-medium text-neutral-800">
-                <CircleCheck strokeWidth={ICON_STROKE} className="mt-0.5 size-5 shrink-0 text-success-500" aria-hidden />
-                {goal}
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="flex flex-col gap-3 rounded-[16px] bg-primary-100 p-5">
-          <div className="flex items-center gap-3">
-            <span
-              aria-hidden
-              className="flex size-9 shrink-0 items-center justify-center rounded-full border-[1.5px] border-primary-600 font-display text-[11px] font-semibold text-primary-600"
-            >
-              CC
-            </span>
-            <h3 className="title-h4 text-primary-600">Diretrizes de uso</h3>
-          </div>
-          <p className="body-small font-medium text-primary-800">{license.name}</p>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-2">
-              <p className="text-caption font-semibold text-success-700">VOCÊ PODE</p>
-              {license.allowed.map((item) => (
-                <p key={item} className="flex items-start gap-2 body-small text-neutral-800">
-                  <CircleCheck strokeWidth={ICON_STROKE} className="mt-0.5 size-4 shrink-0 text-success-500" aria-hidden />
-                  {item}
-                </p>
-              ))}
-            </div>
-            <div className="flex flex-col gap-2">
-              <p className="text-caption font-semibold text-danger-600">DESDE QUE</p>
-              {license.conditions.map((item) => (
-                <p key={item} className="flex items-start gap-2 body-small text-neutral-800">
-                  <CircleSlash strokeWidth={ICON_STROKE} className="mt-0.5 size-4 shrink-0 text-danger-600" aria-hidden />
-                  {item}
-                </p>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section className="flex flex-col gap-4">
-          <div className="flex items-center gap-2">
-            <Users strokeWidth={ICON_STROKE} className="size-5 text-primary-600" aria-hidden />
-            <h3 className="title-h4 text-primary-600">Equipe executora</h3>
-          </div>
-          <ul className="grid gap-3 sm:grid-cols-2">
-            {team.map((member) => (
-              <li key={member.name} className="flex items-center gap-3 rounded-[12px] border border-neutral-200 bg-white p-3">
-                <Avatar name={member.name} size="md" />
-                <div className="min-w-0">
-                  <p className="truncate body-small font-semibold text-primary-800">{member.name}</p>
-                  <p className="truncate text-caption text-neutral-600">{member.role}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
-    </Modal>
-  )
-}
-
 function AboutSection() {
-  const [open, setOpen] = useState(false)
   return (
     <section id="sobre-nos" aria-labelledby="sobre-title" className={cn(CONTAINER, 'flex scroll-mt-28 flex-col gap-8')}>
       <h2 id="sobre-title" className="title-h2 text-neutral-900">
@@ -301,12 +217,6 @@ function AboutSection() {
           className="aspect-[543/438] w-full min-w-0 flex-1 rounded-[8px] object-cover md:aspect-auto md:min-h-[438px]"
         />
       </div>
-      <div className="flex justify-center">
-        <Button variant="secondary" size="lg" onClick={() => setOpen(true)}>
-          Saiba mais
-        </Button>
-      </div>
-      <AboutModal open={open} onClose={() => setOpen(false)} />
     </section>
   )
 }
@@ -316,7 +226,6 @@ function AboutSection() {
 export default function HomePage() {
   const location = useLocation()
 
-  // Scroll suave para #sobre-nos / #duvidas, inclusive ao clicar novamente no mesmo link.
   useEffect(() => {
     if (!location.hash) return
     const target = document.getElementById(decodeURIComponent(location.hash.slice(1)))

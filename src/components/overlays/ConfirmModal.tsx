@@ -1,10 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Archive, EyeOff, Trash2, UserCheck, UserX, TriangleAlert } from 'lucide-react'
 import Modal from './Modal'
-import Button, { type ButtonVariant } from '@/components/ui/Button'
+import Button from '@/components/ui/Button'
 import TextInput from '@/components/ui/TextInput'
 import { cn } from '@/lib/cn'
-import { ICON_STROKE } from '@/lib/icons'
 
 export type ConfirmKind = 'deactivate' | 'reactivate' | 'archive' | 'unpublish' | 'delete' | 'custom'
 export type ConfirmTone = 'danger' | 'warning' | 'primary'
@@ -14,7 +12,7 @@ export interface ConfirmModalProps {
   onClose: () => void
   /** Pode retornar Promise — o botão exibe loading até concluir. */
   onConfirm: () => void | Promise<void>
-  /** Pré-define título, texto, ícone e tom para as ações críticas do sistema. */
+  /** Pré-define título, texto e tom para as ações críticas do sistema. */
   kind?: ConfirmKind
   /** Nome do alvo (bolsista ou atividade), usado nas mensagens padrão. */
   subject?: string
@@ -32,7 +30,6 @@ interface Preset {
   description: (subject: string) => ReactNode
   confirmLabel: string
   tone: ConfirmTone
-  icon: typeof Trash2
 }
 
 const presets: Record<Exclude<ConfirmKind, 'custom'>, Preset> = {
@@ -46,7 +43,6 @@ const presets: Record<Exclude<ConfirmKind, 'custom'>, Preset> = {
     ),
     confirmLabel: 'Desativar',
     tone: 'danger',
-    icon: UserX,
   },
   reactivate: {
     title: 'Reativar bolsista?',
@@ -57,7 +53,6 @@ const presets: Record<Exclude<ConfirmKind, 'custom'>, Preset> = {
     ),
     confirmLabel: 'Reativar',
     tone: 'primary',
-    icon: UserCheck,
   },
   archive: {
     title: 'Arquivar atividade?',
@@ -69,7 +64,6 @@ const presets: Record<Exclude<ConfirmKind, 'custom'>, Preset> = {
     ),
     confirmLabel: 'Arquivar',
     tone: 'warning',
-    icon: Archive,
   },
   unpublish: {
     title: 'Despublicar atividade?',
@@ -81,7 +75,6 @@ const presets: Record<Exclude<ConfirmKind, 'custom'>, Preset> = {
     ),
     confirmLabel: 'Despublicar',
     tone: 'warning',
-    icon: EyeOff,
   },
   delete: {
     title: 'Excluir definitivamente?',
@@ -93,14 +86,7 @@ const presets: Record<Exclude<ConfirmKind, 'custom'>, Preset> = {
     ),
     confirmLabel: 'Excluir definitivamente',
     tone: 'danger',
-    icon: Trash2,
   },
-}
-
-const toneStyles: Record<ConfirmTone, { iconBox: string; button: ButtonVariant }> = {
-  danger: { iconBox: 'bg-danger-100 text-danger-600', button: 'destructive' },
-  warning: { iconBox: 'bg-warning-100 text-warning-700', button: 'secondary' },
-  primary: { iconBox: 'bg-primary-100 text-primary-600', button: 'primary' },
 }
 
 export default function ConfirmModal({
@@ -118,7 +104,6 @@ export default function ConfirmModal({
 }: ConfirmModalProps) {
   const preset = kind === 'custom' ? undefined : presets[kind]
   const finalTone = tone ?? preset?.tone ?? 'primary'
-  const Icon = preset?.icon ?? TriangleAlert
   const [loading, setLoading] = useState(false)
   const [typed, setTyped] = useState('')
 
@@ -147,20 +132,24 @@ export default function ConfirmModal({
       onClose={loading ? () => {} : onClose}
       size="sm"
       closeOnOverlayClick={!loading}
-      icon={
-        <span className={cn('flex size-12 items-center justify-center rounded-[14px]', toneStyles[finalTone].iconBox)}>
-          <Icon strokeWidth={ICON_STROKE} className="size-6" />
-        </span>
-      }
       title={title ?? preset?.title ?? 'Confirmar ação'}
       description={description ?? preset?.description(subject)}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} disabled={loading}>
-            {cancelLabel}
-          </Button>
-          <Button variant={toneStyles[finalTone].button} onClick={handleConfirm} isLoading={loading} disabled={blocked}>
+          <Button
+            variant="ghost"
+            onClick={handleConfirm}
+            isLoading={loading}
+            disabled={blocked}
+            className={cn(
+              finalTone === 'danger' &&
+                'text-danger-600 hovered:bg-danger-100/60 hovered:text-danger-600 pressed:bg-danger-100',
+            )}
+          >
             {confirmLabel ?? preset?.confirmLabel ?? 'Confirmar'}
+          </Button>
+          <Button variant="primary" onClick={onClose} disabled={loading}>
+            {cancelLabel}
           </Button>
         </>
       }

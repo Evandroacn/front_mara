@@ -26,8 +26,8 @@ import { ICON_STROKE } from '@/lib/icons'
 /* ------------------------------------------------------------------ */
 
 interface ReviewCommentBase {
-  /** Campo da atividade ao qual o comentário se refere. */
-  fieldLabel: string
+  /** Campo da atividade ao qual o comentário se refere (opcional). */
+  fieldLabel?: string
   className?: string
 }
 
@@ -52,8 +52,7 @@ export function ReviewCommentBox(props: ReviewCommentBoxProps) {
   return (
     <div
       className={cn(
-        'relative flex flex-col gap-3 overflow-hidden rounded-[12px] border border-danger-600/25 bg-danger-100/70 py-3.5 pr-4 pl-5',
-        'before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-danger-600',
+        'flex flex-col gap-3 rounded-[12px] border border-danger-600/20 bg-danger-100/60 p-4',
         props.className,
       )}
     >
@@ -61,14 +60,14 @@ export function ReviewCommentBox(props: ReviewCommentBoxProps) {
         <MessageSquareWarning strokeWidth={ICON_STROKE} className="size-[18px] shrink-0 text-danger-600" aria-hidden />
         <p className="body-small font-semibold text-danger-600">
           {props.mode === 'editable' ? 'Comentário de revisão' : 'Ajuste solicitado'}
-          <span className="font-normal text-danger-600/75"> · {props.fieldLabel}</span>
+          {props.fieldLabel && <span className="font-normal text-danger-600/75"> · {props.fieldLabel}</span>}
         </p>
       </div>
 
       {props.mode === 'editable' ? (
         <>
           <label htmlFor={id} className="sr-only">
-            Comentário sobre {props.fieldLabel}
+            Comentário{props.fieldLabel ? ` sobre ${props.fieldLabel}` : ''}
           </label>
           <textarea
             id={id}
@@ -76,7 +75,11 @@ export function ReviewCommentBox(props: ReviewCommentBoxProps) {
             value={props.value}
             maxLength={props.maxLength ?? 500}
             onChange={(e) => props.onChange(e.target.value)}
-            placeholder={`Descreva o ajuste necessário em "${props.fieldLabel}"…`}
+            placeholder={
+              props.fieldLabel
+                ? `Descreva o ajuste necessário em "${props.fieldLabel}"…`
+                : 'Descreva o ajuste necessário…'
+            }
             className="w-full resize-y rounded-[8px] border border-danger-600/20 bg-white px-3 py-2.5 body-small text-neutral-800 outline-none placeholder:text-neutral-400 focus:border-danger-600/60 focus:shadow-[0_0_0_3px_rgb(133_34_33/0.12)]"
           />
           <div className="flex items-center justify-between gap-3">

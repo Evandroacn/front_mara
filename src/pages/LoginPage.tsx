@@ -1,14 +1,14 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowLeft, ChevronDown, ChevronUp, KeyRound, Loader2 } from 'lucide-react'
-import BrandLogo, { BrandMark } from '@/components/layout/BrandLogo'
+import { ArrowLeft, Loader2 } from 'lucide-react'
+import BrandLogo from '@/components/layout/BrandLogo'
+import { BrandStar } from '@/components/layout/DecorativeShapes'
 import AlertBanner from '@/components/ui/AlertBanner'
 import Button from '@/components/ui/Button'
 import PasswordInput from '@/components/ui/PasswordInput'
 import TextInput from '@/components/ui/TextInput'
 import { useToast } from '@/components/ui/Toast'
 import { useAuth } from '@/contexts/AuthContext'
-import { authService } from '@/services/authService'
 import { ICON_STROKE } from '@/lib/icons'
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -18,14 +18,11 @@ export default function LoginPage() {
   const { login } = useAuth()
   const toast = useToast()
 
-  const demo = useMemo(() => authService.getDemoCredentials(), [])
-
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({})
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  const [demoOpen, setDemoOpen] = useState(false)
 
   const validate = () => {
     const errors: { email?: string; password?: string } = {}
@@ -54,22 +51,13 @@ export default function LoginPage() {
     }
   }
 
-  const fillDemo = (demoEmail: string) => {
-    setEmail(demoEmail)
-    setPassword(demo.password)
-    setFieldErrors({})
-    setSubmitError(null)
-  }
-
   return (
     <div className="grid min-h-dvh grid-cols-1 bg-neutral-100 lg:grid-cols-2">
       {/* Painel institucional (esquerda no desktop / cabeçalho compacto no mobile) */}
       <aside className="relative flex flex-col justify-between overflow-hidden bg-primary-800 px-6 py-8 text-white sm:px-10 lg:px-14 lg:py-12">
-        {/* Formas geométricas decorativas */}
+        {/* Estrela decorativa da identidade visual */}
         <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="absolute -top-24 -right-24 size-72 rounded-full bg-primary-500/25" />
-          <div className="absolute -bottom-28 -left-20 size-80 rounded-full bg-secondary-500/15" />
-          <BrandMark height={220} tone="white" className="absolute -right-12 -bottom-10 opacity-[0.06]" title="" />
+          <BrandStar className="absolute top-1/2 left-1/2 w-[920px] max-w-none -translate-x-[36%] -translate-y-[46%] bg-white opacity-[0.07] lg:w-[1120px]" />
         </div>
 
         <div className="relative z-10 flex items-center justify-between">
@@ -77,7 +65,7 @@ export default function LoginPage() {
             to="/"
             className="inline-flex items-center rounded-[8px] outline-none focus-visible:ring-2 focus-visible:ring-secondary-500"
           >
-            <BrandLogo height={36} tone="white" />
+            <BrandLogo height={56} tone="white" />
           </Link>
         </div>
 
@@ -92,28 +80,18 @@ export default function LoginPage() {
           </p>
         </div>
 
-        <div className="relative z-10 flex flex-wrap items-center gap-4 border-t border-white/15 pt-5">
-          <div className="flex items-center gap-2.5">
-            <span className="flex size-8 items-center justify-center rounded-[6px] bg-white font-display text-[11px] font-bold text-primary-800">
-              UFC
-            </span>
-            <span className="text-caption leading-tight text-primary-200">
-              Universidade Federal
-              <br />
-              do Ceará
-            </span>
-          </div>
-          <span aria-hidden className="h-6 w-px bg-white/20" />
-          <div className="flex items-center gap-2.5">
-            <span className="flex size-8 items-center justify-center rounded-[6px] bg-primary-500 font-display text-[11px] font-bold text-white">
-              UV
-            </span>
-            <span className="text-caption leading-tight text-primary-200">
-              Instituto
-              <br />
-              UFC Virtual
-            </span>
-          </div>
+        <div className="relative z-10 flex flex-wrap items-center gap-6 border-t border-white/15 pt-5">
+          <img
+            src={`${import.meta.env.BASE_URL}assets/UFC_Virtual.png`}
+            alt="Instituto UFC Virtual"
+            className="h-9 w-auto object-contain brightness-0 invert opacity-90"
+          />
+          <span aria-hidden className="h-7 w-px bg-white/20" />
+          <img
+            src={`${import.meta.env.BASE_URL}assets/smdlogo.png`}
+            alt="Sistemas e Mídias Digitais"
+            className="h-9 w-auto object-contain brightness-0 invert opacity-90"
+          />
         </div>
       </aside>
 
@@ -122,7 +100,7 @@ export default function LoginPage() {
         <div className="flex w-full max-w-[420px] flex-col gap-8">
           <Link
             to="/catalogo"
-            className="inline-flex w-fit items-center gap-2 rounded-[6px] body-small font-medium text-primary-600 transition-colors outline-none hover:text-primary-500 focus-visible:ring-2 focus-visible:ring-primary-300"
+            className="inline-flex w-fit items-center gap-2 rounded-[6px] body-small font-medium text-primary-600 transition-colors outline-none hover:text-primary-600/75 focus-visible:ring-2 focus-visible:ring-primary-300"
           >
             <ArrowLeft strokeWidth={ICON_STROKE} className="size-4" aria-hidden />
             Voltar ao catálogo
@@ -185,70 +163,12 @@ export default function LoginPage() {
             <div className="text-center">
               <Link
                 to="/esqueci-senha"
-                className="inline-block rounded-[6px] px-2 py-1 body-small font-medium text-neutral-600 transition-colors outline-none hover:text-primary-600 focus-visible:ring-2 focus-visible:ring-primary-300"
+                className="inline-block rounded-[6px] px-2 py-1 body-small font-medium text-neutral-600 transition-colors outline-none hover:text-primary-600/85 focus-visible:ring-2 focus-visible:ring-primary-300"
               >
                 Esqueceu a senha?
               </Link>
             </div>
           </form>
-
-          {/* Atalho discreto para testar perfis locais antes da integração com o backend */}
-          <div className="rounded-[12px] border border-neutral-200 bg-white">
-            <button
-              type="button"
-              onClick={() => setDemoOpen((prev) => !prev)}
-              aria-expanded={demoOpen}
-              className="flex w-full cursor-pointer items-center justify-between gap-2 px-4 py-3 text-left body-small font-medium text-primary-600 outline-none focus-visible:ring-2 focus-visible:ring-primary-300"
-            >
-              <span className="inline-flex items-center gap-2">
-                <KeyRound strokeWidth={ICON_STROKE} className="size-4" aria-hidden />
-                Contas de demonstração
-              </span>
-              {demoOpen ? (
-                <ChevronUp strokeWidth={ICON_STROKE} className="size-4" aria-hidden />
-              ) : (
-                <ChevronDown strokeWidth={ICON_STROKE} className="size-4" aria-hidden />
-              )}
-            </button>
-
-            {demoOpen && (
-              <div className="flex flex-col gap-2 border-t border-neutral-200 p-3">
-                {demo.admin && (
-                  <button
-                    type="button"
-                    onClick={() => fillDemo(demo.admin!.email)}
-                    className="flex cursor-pointer flex-col rounded-[8px] px-3 py-2 text-left transition-colors hover:bg-primary-100"
-                  >
-                    <span className="body-small font-semibold text-primary-800">Orientadora (Admin)</span>
-                    <span className="text-caption text-neutral-600">{demo.admin.email}</span>
-                  </button>
-                )}
-                {demo.activeBolsista && (
-                  <button
-                    type="button"
-                    onClick={() => fillDemo(demo.activeBolsista!.email)}
-                    className="flex cursor-pointer flex-col rounded-[8px] px-3 py-2 text-left transition-colors hover:bg-primary-100"
-                  >
-                    <span className="body-small font-semibold text-primary-800">Bolsista ativo</span>
-                    <span className="text-caption text-neutral-600">{demo.activeBolsista.email}</span>
-                  </button>
-                )}
-                {demo.inactiveBolsista && (
-                  <button
-                    type="button"
-                    onClick={() => fillDemo(demo.inactiveBolsista!.email)}
-                    className="flex cursor-pointer flex-col rounded-[8px] px-3 py-2 text-left transition-colors hover:bg-danger-100/70"
-                  >
-                    <span className="body-small font-semibold text-danger-600">Ex-bolsista (testar bloqueio)</span>
-                    <span className="text-caption text-neutral-600">{demo.inactiveBolsista.email}</span>
-                  </button>
-                )}
-                <p className="px-3 pt-1 text-caption text-neutral-600">
-                  Senha mockada: <code className="rounded bg-neutral-100 px-1.5 py-0.5 font-mono">{demo.password}</code>
-                </p>
-              </div>
-            )}
-          </div>
         </div>
       </main>
     </div>

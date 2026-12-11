@@ -13,7 +13,6 @@ import ActivityCover from '@/components/domain/ActivityCover'
 import { AttachmentListItem } from '@/components/domain/FileUpload'
 import { MarkdownRenderer } from '@/components/domain/Markdown'
 import { HistoryTimelineItem, ReviewCommentBox, historyEntryToItem } from '@/components/domain/ReviewAndHistory'
-import ConfirmModal from '@/components/overlays/ConfirmModal'
 import Modal from '@/components/overlays/Modal'
 import AlertBanner from '@/components/ui/AlertBanner'
 import Badge from '@/components/ui/Badge'
@@ -80,14 +79,15 @@ export default function ReviewActivityPage() {
   })
   const [generalComment, setGeneralComment] = useState('')
   const [returnError, setReturnError] = useState<string | null>(null)
-  const [confirmDecision, setConfirmDecision] = useState<'aprovar' | 'devolver' | null>(null)
+  const [returning, setReturning] = useState(false)
+  const [approveModalOpen, setApproveModalOpen] = useState(false)
+  const [approving, setApproving] = useState(false)
   const [downloadingAll, setDownloadingAll] = useState(false)
 
   // Modal de Histórico
   const [historyOpen, setHistoryOpen] = useState(false)
   const [historyItems, setHistoryItems] = useState<ActivityHistoryEntry[] | null>(null)
 
-  // Proteção: somente Admin pode acessar a tela de revisão.
   useEffect(() => {
     if (!isAdmin && id) {
       navigate(`/atividade/${id}`, { replace: true })
@@ -112,7 +112,12 @@ export default function ReviewActivityPage() {
       .finally(() => setLoading(false))
   }, [id, isAdmin, navigate, toast])
 
-  const filledCommentsCount = Object.values(fieldComments).filter((text) => text.trim().length > 0).length
+  const filledFieldComments = Object.entries(fieldComments).reduce<Record<string, string>>((acc, [key, value]) => {
+    if (value.trim()) acc[key] = value.trim()
+    return acc
+  }, {})
+
+  const filledCommentsCount = Object.keys(filledFieldComments).length
 
   const updateFieldComment = (field: EvaluableField, value: string) => {
     setFieldComments((prev) => ({ ...prev, [field]: value }))
@@ -124,36 +129,59 @@ export default function ReviewActivityPage() {
     setOpenBoxes((prev) => ({ ...prev, [field]: false }))
   }
 
-  const handleRequestReturn = () => {
-    if (filledCommentsCount === 0) {
-      setReturnError('Para devolver a atividade, adicione pelo menos um comentário em um dos campos avaliáveis acima.')
+  /** Devolve direto para ajustes sem abrir modal de confirmação. */
+  const handleReturnForAdjustments = async () => {
+    if (!activity || !user) return
+    const hasGeneral = generalComment.trim().length > 0
+    if (filledCommentsCount === 0 && !hasGeneral) {
+      setReturnError(
+        'Para devolver a atividade, adicione um comentário em algum bloco acima ou escreva um comentário geral.',
+      )
       return
     }
-    setReturnError(null)
-    setConfirmDecision('devolver')
-  }
 
-  const executeDecision = async () => {
-    if (!activity || !user || !confirmDecision) return
-    const reviewer = { id: user.id, name: user.name }
+    setReturnError(null)
+    setReturning(true)
     try {
       await activitiesService.reviewActivity(
         activity.id,
-        confirmDecision,
-        reviewer,
+        'devolver',
+        { id: user.id, name: user.name },
         generalComment.trim() || undefined,
-        confirmDecision === 'devolver' ? fieldComments : undefined,
+        filledCommentsCount > 0 ? filledFieldComments : undefined,
       )
       toast.success(
-        confirmDecision === 'aprovar' ? 'Atividade aprovada e publicada!' : 'Atividade devolvida para ajustes',
-        confirmDecision === 'aprovar'
-          ? `"${activity.title}" já está disponível no catálogo público.`
-          : 'A equipe foi notificada sobre os comentários de revisão.',
+        'Atividade devolvida para ajustes',
+        'A equipe foi notificada sobre os comentários de revisão.',
       )
       navigate('/painel', { replace: true })
     } catch (err) {
-      toast.error('Erro ao registrar avaliação', err instanceof Error ? err.message : 'Tente novamente.')
-      throw err
+      toast.error('Erro ao devolver atividade', err instanceof Error ? err.message : 'Tente novamente.')
+    } finally {
+      setReturning(false)
+    }
+  }
+
+  const handleApproveAndPublish = async () => {
+    if (!activity || !user) return
+    setApproving(true)
+    try {
+      await activitiesService.reviewActivity(
+        activity.id,
+        'aprovar',
+        { id: user.id, name: user.name },
+        generalComment.trim() || undefined,
+      )
+      setApproveModalOpen(false)
+      toast.success(
+        'Atividade aprovada e publicada!',
+        `"${activity.title}" já está disponível no catálogo público.`,
+      )
+      navigate('/painel', { replace: true })
+    } catch (err) {
+      toast.error('Erro ao publicar atividade', err instanceof Error ? err.message : 'Tente novamente.')
+    } finally {
+      setApproving(false)
     }
   }
 
@@ -188,7 +216,9 @@ export default function ReviewActivityPage() {
     setHistoryItems(null)
     activitiesService
       .getHistory(activity.id)
-      .then((entries) => setHistoryItems([...entries].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())))
+      .then((entries) =>
+        setHistoryItems([...entries].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())),
+      )
       .catch(() => setHistoryItems([]))
   }, [activity])
 
@@ -218,7 +248,6 @@ export default function ReviewActivityPage() {
   return (
     <InternalPageLayout>
       <div className="mx-auto flex w-full max-w-[980px] flex-col gap-6 pb-12">
-        {/* Cabeçalho */}
         <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-3">
             <IconButton
@@ -270,7 +299,6 @@ export default function ReviewActivityPage() {
           </AlertBanner>
         ) : (
           <>
-            {/* Bloco 1: Informações Iniciais */}
             <section className="rounded-[16px] border border-neutral-200 bg-white p-5 shadow-medium sm:p-7">
               <h2 className="mb-4 subtitle-h3 font-semibold text-primary-600">1. Informações Iniciais</h2>
               <div className="flex flex-col gap-4">
@@ -286,7 +314,6 @@ export default function ReviewActivityPage() {
               {renderCommentArea('informacoes_iniciais')}
             </section>
 
-            {/* Bloco 2: Parâmetros de Aplicação */}
             <section className="rounded-[16px] border border-neutral-200 bg-white p-5 shadow-medium sm:p-7">
               <h2 className="mb-4 subtitle-h3 font-semibold text-primary-600">2. Parâmetros de Aplicação</h2>
               <div className="grid gap-4 sm:grid-cols-3">
@@ -306,7 +333,6 @@ export default function ReviewActivityPage() {
               {renderCommentArea('parametros')}
             </section>
 
-            {/* Bloco 3: Conteúdo */}
             <section className="rounded-[16px] border border-neutral-200 bg-white p-5 shadow-medium sm:p-7">
               <h2 className="mb-4 subtitle-h3 font-semibold text-primary-600">3. Conteúdo e BNCC</h2>
               <div className="flex flex-col gap-4">
@@ -340,7 +366,10 @@ export default function ReviewActivityPage() {
                     <p className="mb-2 text-caption font-semibold text-neutral-600">CÓDIGOS DA BNCC</p>
                     <ul className="flex flex-wrap gap-2">
                       {activity.bnccCodes.map((code) => (
-                        <li key={code} className="rounded-[8px] bg-primary-100 px-3 py-1.5 body-small font-medium text-primary-800">
+                        <li
+                          key={code}
+                          className="rounded-[8px] bg-primary-100 px-3 py-1.5 body-small font-medium text-primary-800"
+                        >
                           {code}
                         </li>
                       ))}
@@ -351,14 +380,12 @@ export default function ReviewActivityPage() {
               {renderCommentArea('conteudo')}
             </section>
 
-            {/* Bloco 4: Plano de Aula */}
             <section className="rounded-[16px] border border-neutral-200 bg-white p-5 shadow-medium sm:p-7">
               <h2 className="mb-4 subtitle-h3 font-semibold text-primary-600">4. Plano de Aula</h2>
               <MarkdownRenderer source={activity.description} />
               {renderCommentArea('plano_de_aula')}
             </section>
 
-            {/* Bloco 5: Arquivos e Materiais */}
             <section className="rounded-[16px] border border-neutral-200 bg-white p-5 shadow-medium sm:p-7">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <h2 className="subtitle-h3 font-semibold text-primary-600">5. Arquivos da Aula e Materiais</h2>
@@ -411,7 +438,6 @@ export default function ReviewActivityPage() {
               {renderCommentArea('arquivos_e_materiais')}
             </section>
 
-            {/* Parecer final e decisão */}
             <section className="flex flex-col gap-5 rounded-[16px] border-[1.5px] border-primary-600 bg-white p-5 shadow-medium sm:p-7">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="title-h4 text-primary-800">Parecer e Decisão</h2>
@@ -429,28 +455,35 @@ export default function ReviewActivityPage() {
               )}
 
               <Textarea
-                label="Comentário geral (opcional)"
+                label="Comentário geral"
                 rows={3}
                 maxLength={600}
-                placeholder="Deixe uma observação geral ou elogio para a equipe..."
+                placeholder="Deixe uma observação geral, orientação de ajuste ou elogio para a equipe..."
                 value={generalComment}
-                onChange={(e) => setGeneralComment(e.target.value)}
+                onChange={(e) => {
+                  setGeneralComment(e.target.value)
+                  if (returnError) setReturnError(null)
+                }}
               />
 
               <div className="flex flex-col-reverse items-stretch justify-end gap-3 sm:flex-row sm:items-center">
                 <Button
-                  variant="destructive"
+                  variant="outline"
                   size="lg"
+                  isLoading={returning}
+                  disabled={approving}
                   leftIcon={<CornerUpLeft strokeWidth={ICON_STROKE} />}
-                  onClick={handleRequestReturn}
+                  onClick={handleReturnForAdjustments}
+                  className="border-danger-600/70 text-danger-600 hovered:border-danger-600 hovered:bg-danger-100/50"
                 >
                   Devolver para Ajustes
                 </Button>
                 <Button
                   variant="primary"
                   size="lg"
+                  disabled={returning}
                   leftIcon={<CheckCircle2 strokeWidth={ICON_STROKE} />}
-                  onClick={() => setConfirmDecision('aprovar')}
+                  onClick={() => setApproveModalOpen(true)}
                 >
                   Aprovar e Publicar
                 </Button>
@@ -460,27 +493,27 @@ export default function ReviewActivityPage() {
         )}
       </div>
 
-      {/* Confirmação de aprovação ou devolução */}
-      <ConfirmModal
-        open={Boolean(confirmDecision)}
-        onClose={() => setConfirmDecision(null)}
-        onConfirm={executeDecision}
-        kind="custom"
-        tone={confirmDecision === 'aprovar' ? 'primary' : 'danger'}
-        title={confirmDecision === 'aprovar' ? 'Aprovar e publicar atividade?' : 'Devolver atividade para ajustes?'}
-        confirmLabel={confirmDecision === 'aprovar' ? 'Aprovar e Publicar' : 'Confirmar devolução'}
+      {/* Confirmação apenas para publicar no catálogo público */}
+      <Modal
+        open={approveModalOpen}
+        onClose={() => !approving && setApproveModalOpen(false)}
+        size="sm"
+        title="Aprovar e publicar atividade?"
         description={
-          confirmDecision === 'aprovar' ? (
-            <>
-              "<strong className="font-medium text-on-surface">{activity?.title}</strong>" passará para o status{' '}
-              <strong>Publicadas</strong> e ficará visível na vitrine pública do catálogo.
-            </>
-          ) : (
-            <>
-              "<strong className="font-medium text-on-surface">{activity?.title}</strong>" voltará para a equipe com{' '}
-              <strong>{filledCommentsCount} comentário(s) de ajuste</strong> registrados no histórico.
-            </>
-          )
+          <>
+            "<strong className="font-medium text-on-surface">{activity?.title}</strong>" passará para o status{' '}
+            <strong>Publicada</strong> e ficará visível na vitrine pública do catálogo.
+          </>
+        }
+        footer={
+          <>
+            <Button variant="ghost" disabled={approving} onClick={() => setApproveModalOpen(false)}>
+              Cancelar
+            </Button>
+            <Button variant="primary" isLoading={approving} onClick={handleApproveAndPublish}>
+              Aprovar e Publicar
+            </Button>
+          </>
         }
       />
 

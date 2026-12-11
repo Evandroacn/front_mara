@@ -14,6 +14,11 @@ import {
 import InternalPageLayout from '@/components/layout/InternalPageLayout'
 import StatusTabBar, { type StatusTab } from '@/components/layout/StatusTabBar'
 import ActivityCard from '@/components/domain/ActivityCard'
+import ActivityFiltersBar, {
+  EMPTY_ACTIVITY_FILTERS,
+  hasAnyActivityFilter,
+  type ActivityFiltersState,
+} from '@/components/domain/ActivityFiltersBar'
 import NotificationsBell from '@/components/domain/NotificationsBell'
 import { HistoryTimelineItem, historyEntryToItem } from '@/components/domain/ReviewAndHistory'
 import type { ActivityActionId } from '@/components/domain/activityActions'
@@ -21,34 +26,40 @@ import ConfirmModal, { type ConfirmKind } from '@/components/overlays/ConfirmMod
 import Modal from '@/components/overlays/Modal'
 import AlertBanner from '@/components/ui/AlertBanner'
 import Button from '@/components/ui/Button'
-import FilterChip from '@/components/ui/FilterChip'
 import SearchBar from '@/components/ui/SearchBar'
 import { useToast } from '@/components/ui/Toast'
 import { useAuth } from '@/contexts/AuthContext'
 import { activitiesService } from '@/services/activitiesService'
-import type { Activity, ActivityHistoryEntry, ActivityStatus, ActivityType } from '@/types'
+import type { Activity, ActivityHistoryEntry, ActivityStatus } from '@/types'
 import { ICON_STROKE } from '@/lib/icons'
 
 type PanelTab = 'todas' | ActivityStatus
 
-type QuickChipDef =
-  | { id: string; label: string; group: 'type'; value: ActivityType }
-  | { id: string; label: string; group: 'duration'; value: number }
-  | { id: string; label: string; group: 'subject'; value: string }
-  | { id: string; label: string; group: 'pillar'; value: string }
-
-const QUICK_CHIPS: QuickChipDef[] = [
-  { id: 'type-desplugada', label: 'Desplugada', group: 'type', value: 'Desplugada' },
-  { id: 'sub-mat', label: 'Matemática', group: 'subject', value: 'Matemática' },
-  { id: 'type-plugada', label: 'Plugada', group: 'type', value: 'Plugada' },
-  { id: 'dur-50', label: '1 aula (50 min)', group: 'duration', value: 50 },
-  { id: 'dur-100', label: '2 aulas (100 min)', group: 'duration', value: 100 },
-  { id: 'sub-port', label: 'Português', group: 'subject', value: 'Português' },
-  { id: 'pil-alg', label: 'Algoritmos', group: 'pillar', value: 'Algoritmos' },
-  { id: 'pil-abs', label: 'Abstração', group: 'pillar', value: 'Abstração' },
-]
-
 const BOLSISTA_VISIBLE_STATUSES: ActivityStatus[] = ['rascunho', 'em_revisao', 'devolvida', 'publicada']
+
+function applyExtraFilters(list: Activity[], filters: ActivityFiltersState): Activity[] {
+  return list.filter((activity) => {
+    if (
+      filters.schoolLevels.length > 0 &&
+      !activity.schoolLevels.some((level) => filters.schoolLevels.includes(level))
+    ) {
+      return false
+    }
+    if (filters.sequences.length > 0) {
+      const seq = (activity.sequence ?? '').toLowerCase()
+      const matched = filters.sequences.some((selected) => seq.includes(selected.toLowerCase()))
+      if (!matched) return false
+    }
+    if (filters.bnccCodes.length > 0) {
+      const codes = activity.bnccCodes.map((c) => c.toLowerCase())
+      const matched = filters.bnccCodes.some((selected) =>
+        codes.some((code) => code.includes(selected.toLowerCase())),
+      )
+      if (!matched) return false
+    }
+    return true
+  })
+}
 
 function CardSkeleton() {
   return (
@@ -78,17 +89,13 @@ export default function DashboardPage() {
 
   const [activeTab, setActiveTab] = useState<PanelTab>('rascunho')
   const [search, setSearch] = useState('')
-  const [selectedTypes, setSelectedTypes] = useState<ActivityType[]>([])
-  const [selectedDurations, setSelectedDurations] = useState<number[]>([])
-  const [selectedSubjects, setSelectedSubjects] = useState<string[]>([])
-  const [selectedPillars, setSelectedPillars] = useState<string[]>([])
+  const [filters, setFilters] = useState<ActivityFiltersState>(EMPTY_ACTIVITY_FILTERS)
 
   const [allActivities, setAllActivities] = useState<Activity[]>([])
   const [items, setItems] = useState<Activity[] | null>(null)
   const [error, setError] = useState(false)
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null)
 
-  // Modal de Histórico aberto pelo menu ⋮ do card
   const [historyActivity, setHistoryActivity] = useState<Activity | null>(null)
   const [historyItems, setHistoryItems] = useState<ActivityHistoryEntry[] | null>(null)
 
@@ -96,12 +103,7 @@ export default function DashboardPage() {
     if (!isAdmin && activeTab === 'arquivada') setActiveTab('rascunho')
   }, [isAdmin, activeTab])
 
-  const hasAnyFilter =
-    Boolean(search.trim()) ||
-    selectedTypes.length > 0 ||
-    selectedDurations.length > 0 ||
-    selectedSubjects.length > 0 ||
-    selectedPillars.length > 0
+  const hasAnyFilter = hasAnyActivityFilter(filters, search)
 
   const loadCounts = useCallback(() => {
     activitiesService
@@ -120,15 +122,16 @@ export default function DashboardPage() {
     activitiesService
       .listInternal({
         search: search.trim() || undefined,
-        types: selectedTypes.length ? selectedTypes : undefined,
-        durationMinutes: selectedDurations.length ? selectedDurations : undefined,
-        subjects: selectedSubjects.length ? selectedSubjects : undefined,
-        pillars: selectedPillars.length ? selectedPillars : undefined,
+        types: filters.types.length ? filters.types : undefined,
+        schoolLevels: filters.schoolLevels.length ? filters.schoolLevels : undefined,
+        durationMinutes: filters.durationMinutes.length ? filters.durationMinutes : undefined,
+        subjects: filters.subjects.length ? filters.subjects : undefined,
+        pillars: filters.pillars.length ? filters.pillars : undefined,
         statuses,
       })
-      .then(({ items: data }) => setItems(data))
+      .then(({ items: data }) => setItems(applyExtraFilters(data, filters)))
       .catch(() => setError(true))
-  }, [activeTab, isAdmin, search, selectedTypes, selectedDurations, selectedSubjects, selectedPillars])
+  }, [activeTab, isAdmin, search, filters])
 
   useEffect(() => {
     loadCounts()
@@ -165,45 +168,9 @@ export default function DashboardPage() {
     return base
   }, [counts, isAdmin])
 
-  const toggleInList = <T,>(list: T[], value: T): T[] =>
-    list.includes(value) ? list.filter((item) => item !== value) : [...list, value]
-
-  const isChipSelected = (chip: QuickChipDef) => {
-    switch (chip.group) {
-      case 'type':
-        return selectedTypes.includes(chip.value)
-      case 'duration':
-        return selectedDurations.includes(chip.value)
-      case 'subject':
-        return selectedSubjects.includes(chip.value)
-      case 'pillar':
-        return selectedPillars.includes(chip.value)
-    }
-  }
-
-  const handleChipToggle = (chip: QuickChipDef) => {
-    switch (chip.group) {
-      case 'type':
-        setSelectedTypes((prev) => toggleInList(prev, chip.value))
-        break
-      case 'duration':
-        setSelectedDurations((prev) => toggleInList(prev, chip.value))
-        break
-      case 'subject':
-        setSelectedSubjects((prev) => toggleInList(prev, chip.value))
-        break
-      case 'pillar':
-        setSelectedPillars((prev) => toggleInList(prev, chip.value))
-        break
-    }
-  }
-
   const clearAllFilters = () => {
     setSearch('')
-    setSelectedTypes([])
-    setSelectedDurations([])
-    setSelectedSubjects([])
-    setSelectedPillars([])
+    setFilters(EMPTY_ACTIVITY_FILTERS)
   }
 
   const openHistoryFor = (activity: Activity) => {
@@ -211,7 +178,9 @@ export default function DashboardPage() {
     setHistoryItems(null)
     activitiesService
       .getHistory(activity.id)
-      .then((entries) => setHistoryItems([...entries].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())))
+      .then((entries) =>
+        setHistoryItems([...entries].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())),
+      )
       .catch(() => setHistoryItems([]))
   }
 
@@ -314,30 +283,12 @@ export default function DashboardPage() {
           label="Etapas das atividades"
         />
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="mr-1 body-small font-semibold text-neutral-800">Filtro rápido:</span>
-
-          {QUICK_CHIPS.map((chip) => (
-            <FilterChip
-              key={chip.id}
-              label={chip.label}
-              selected={isChipSelected(chip)}
-              onToggle={() => handleChipToggle(chip)}
-            />
-          ))}
-
-          {hasAnyFilter && (
-            <Button
-              size="sm"
-              variant="ghost"
-              leftIcon={<RotateCcw strokeWidth={ICON_STROKE} />}
-              onClick={clearAllFilters}
-              className="ml-auto"
-            >
-              Limpar filtros
-            </Button>
-          )}
-        </div>
+        <ActivityFiltersBar
+          value={filters}
+          onChange={setFilters}
+          hasSearch={Boolean(search.trim())}
+          onClearAll={clearAllFilters}
+        />
 
         {error ? (
           <AlertBanner
@@ -403,7 +354,6 @@ export default function DashboardPage() {
         )}
       </div>
 
-      {/* Modal de Histórico de Alterações (aberto pelo menu ⋮ do card) */}
       <Modal
         open={Boolean(historyActivity)}
         onClose={() => setHistoryActivity(null)}

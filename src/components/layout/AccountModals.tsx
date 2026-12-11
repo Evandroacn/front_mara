@@ -101,7 +101,6 @@ export function ProfileViewModal({
               onChange={handlePhotoChange}
             />
             <Badge variant={roleVariant} />
-            <span className="text-caption text-neutral-600">Clique no lápis para alterar sua foto</span>
           </div>
 
           {/* Dados cadastrais em modo somente leitura */}

@@ -44,22 +44,21 @@ function ghostClasses(tone: 'neutral' | 'primary', intent: 'default' | 'danger')
     'bg-transparent',
     tone === 'primary' ? 'text-primary-600' : 'text-neutral-600',
     intent === 'danger'
-      ? 'hovered:bg-danger-100 hovered:text-danger-600 pressed:bg-danger-100 pressed:text-danger-700'
-      : 'hovered:bg-primary-600/10 hovered:text-primary-600 pressed:bg-primary-600/15 pressed:text-primary-500',
+      ? 'hovered:bg-danger-100/70 hovered:text-danger-600 pressed:bg-danger-100'
+      : 'hovered:bg-primary-600/6 hovered:text-primary-600 pressed:bg-primary-600/12',
   )
 }
 
 const variantClasses: Record<Exclude<IconButtonVariant, 'ghost'>, string> = {
   outline: cn(
     'border-[1.5px] border-solid border-primary-600 text-primary-600 bg-transparent',
-    'hovered:border-primary-500 hovered:text-primary-500 hovered:bg-primary-100/50 hovered:shadow-hover hovered:-translate-y-px',
-    'pressed:border-primary-300 pressed:text-primary-300',
+    'hovered:bg-primary-100/45 hovered:border-primary-600/80',
+    'pressed:bg-primary-100/70',
   ),
-  // Sobre capas/fundos escuros (ex.: ⋮ do card de atividade).
   overlay: cn(
     'bg-primary-600 text-neutral-100',
-    'hovered:bg-primary-500 hovered:shadow-hover',
-    'pressed:bg-primary-500 pressed:text-primary-100',
+    'hovered:bg-primary-600/85',
+    'pressed:bg-primary-600/75',
   ),
 }
 

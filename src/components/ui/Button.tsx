@@ -29,32 +29,28 @@ const elevate = 'hovered:-translate-y-px hovered:shadow-hover'
 const variantClasses: Record<ButtonVariant, string> = {
   primary: cn(
     'bg-primary-600 border-primary-600 text-neutral-100',
-    'hovered:bg-primary-500 hovered:border-primary-500',
-    'pressed:bg-primary-500 pressed:border-primary-300 pressed:text-primary-100',
-    elevate,
+    'hovered:bg-primary-600/90 hovered:border-primary-600/90 hovered:shadow-sm',
+    'pressed:bg-primary-600/80',
   ),
   secondary: cn(
     'bg-secondary-500 border-secondary-500 text-on-secondary',
-    'hovered:bg-secondary-600 hovered:border-secondary-600 hovered:text-neutral-100',
-    'pressed:bg-secondary-600 pressed:border-secondary-300 pressed:text-on-secondary',
-    elevate,
+    'hovered:bg-secondary-500/85 hovered:border-secondary-500/85 hovered:shadow-sm',
+    'pressed:bg-secondary-500/75',
   ),
   outline: cn(
     'bg-transparent border-primary-600 text-primary-600',
-    'hovered:border-primary-500 hovered:text-primary-500 hovered:bg-primary-100/50',
-    'pressed:border-primary-300 pressed:text-primary-300',
-    elevate,
+    'hovered:bg-primary-100/45 hovered:border-primary-600/80',
+    'pressed:bg-primary-100/70',
   ),
   ghost: cn(
     'bg-transparent border-transparent text-primary-600',
-    'hovered:text-primary-500 hovered:bg-primary-100/60',
-    'pressed:text-primary-300',
+    'hovered:bg-primary-600/6',
+    'pressed:bg-primary-600/12',
   ),
   destructive: cn(
     'bg-danger-600 border-danger-600 text-white',
-    'hovered:bg-danger-700 hovered:border-danger-700',
-    'pressed:bg-danger-700 pressed:border-danger-100',
-    elevate,
+    'hovered:bg-danger-600/90 hovered:border-danger-600/90 hovered:shadow-sm',
+    'pressed:bg-danger-600/80',
   ),
 }
 

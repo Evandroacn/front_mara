@@ -1,19 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, ClipboardCheck, Clock, FileX2, Pencil } from 'lucide-react'
+import { Archive, ArrowLeft, ClipboardCheck, FileX2, Pencil } from 'lucide-react'
 import PublicHeader from '@/components/layout/PublicHeader'
 import PublicFooter from '@/components/layout/PublicFooter'
 import InternalPageLayout from '@/components/layout/InternalPageLayout'
 import ActivityDetailContent from '@/components/domain/ActivityDetailContent'
-import { HistoryTimelineItem, historyEntryToItem } from '@/components/domain/ReviewAndHistory'
-import Modal from '@/components/overlays/Modal'
-import AlertBanner from '@/components/ui/AlertBanner'
+import ConfirmModal from '@/components/overlays/ConfirmModal'
 import Button from '@/components/ui/Button'
 import IconButton from '@/components/ui/IconButton'
 import { useToast } from '@/components/ui/Toast'
 import { useAuth } from '@/contexts/AuthContext'
 import { activitiesService } from '@/services/activitiesService'
-import type { Activity, ActivityHistoryEntry, Attachment } from '@/types'
+import type { Activity, Attachment } from '@/types'
 import { ICON_STROKE } from '@/lib/icons'
 
 const PUBLIC_LINKS = [
@@ -36,15 +34,19 @@ function triggerBrowserDownload(url: string, fileName: string) {
 function DetailSkeleton() {
   return (
     <div aria-hidden className="flex flex-col gap-6">
-      <div className="h-10 w-36 animate-pulse rounded-[10px] bg-primary-100" />
-      <div className="flex flex-col gap-5 rounded-[16px] border border-neutral-200 bg-white p-6 sm:p-8">
-        <div className="h-[240px] animate-pulse rounded-[10px] bg-primary-200" />
-        <div className="flex gap-2">
-          <div className="h-6 w-24 animate-pulse rounded-[10px] bg-primary-100" />
-          <div className="h-6 w-24 animate-pulse rounded-[10px] bg-primary-100" />
+      <div className="h-10 w-48 animate-pulse rounded-[10px] bg-primary-100" />
+      <div className="flex flex-col gap-5 rounded-[16px] border border-neutral-200 bg-white p-6 sm:p-9">
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="h-[260px] animate-pulse rounded-[10px] bg-primary-200" />
+          <div className="flex flex-col gap-4">
+            <div className="flex gap-2">
+              <div className="h-6 w-20 animate-pulse rounded-[10px] bg-primary-100" />
+              <div className="h-6 w-24 animate-pulse rounded-[10px] bg-primary-100" />
+            </div>
+            <div className="h-10 w-3/4 animate-pulse rounded bg-primary-100" />
+            <div className="h-16 w-full animate-pulse rounded bg-primary-100" />
+          </div>
         </div>
-        <div className="h-9 w-2/3 animate-pulse rounded bg-primary-100" />
-        <div className="h-5 w-full animate-pulse rounded bg-primary-100" />
       </div>
     </div>
   )
@@ -53,18 +55,15 @@ function DetailSkeleton() {
 export default function ActivityDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const { isAuthenticated, isAdmin } = useAuth()
+  const { user, isAuthenticated, isAdmin } = useAuth()
   const toast = useToast()
 
   const [activity, setActivity] = useState<Activity | null>(null)
+  const [relatedActivities, setRelatedActivities] = useState<Activity[]>([])
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
   const [downloadingAll, setDownloadingAll] = useState(false)
-
-  // Modal de Histórico (S020)
-  const [historyOpen, setHistoryOpen] = useState(false)
-  const [historyItems, setHistoryItems] = useState<ActivityHistoryEntry[] | null>(null)
-  const [historyError, setHistoryError] = useState(false)
+  const [confirmAction, setConfirmAction] = useState<'return-to-edit' | 'archive' | null>(null)
 
   const loadActivity = useCallback(() => {
     if (!id) {
@@ -77,7 +76,6 @@ export default function ActivityDetailPage() {
     activitiesService
       .getById(id)
       .then((data) => {
-        // Visitante deslogado só pode ver atividades publicadas e não arquivadas.
         if (!isAuthenticated && (data.status !== 'publicada' || Boolean(data.deletedAt))) {
           setActivity(null)
           setNotFound(true)
@@ -92,21 +90,21 @@ export default function ActivityDetailPage() {
       .finally(() => setLoading(false))
   }, [id, isAuthenticated])
 
-  useEffect(loadActivity, [loadActivity])
+  useEffect(() => {
+    loadActivity()
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [loadActivity])
 
-  const openHistory = () => {
-    if (!activity) return
-    setHistoryOpen(true)
-    setHistoryError(false)
-    setHistoryItems(null)
+  useEffect(() => {
+    if (!id) return
     activitiesService
-      .getHistory(activity.id)
-      .then((entries) => {
-        const sorted = [...entries].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
-        setHistoryItems(sorted)
+      .listPublic()
+      .then(({ items }) => {
+        const others = items.filter((item) => item.id !== id && item.status === 'publicada' && !item.deletedAt)
+        setRelatedActivities(others.slice(0, 3))
       })
-      .catch(() => setHistoryError(true))
-  }
+      .catch(() => setRelatedActivities([]))
+  }, [id])
 
   const handleDownloadAttachment = async (attachment: Attachment) => {
     if (!activity) return
@@ -135,6 +133,24 @@ export default function ActivityDetailPage() {
     }
   }
 
+  const handleConfirmAction = async () => {
+    if (!activity || !user || !confirmAction) return
+    const actor = { id: user.id, name: user.name }
+
+    if (confirmAction === 'return-to-edit') {
+      await activitiesService.unpublish(activity.id, actor)
+      toast.success('Atividade retornada para edição', 'Ela saiu temporariamente do catálogo público.')
+      navigate(`/painel/atividade/${activity.id}/editar`, { replace: true })
+      return
+    }
+
+    if (confirmAction === 'archive') {
+      await activitiesService.archive(activity.id, actor)
+      toast.success('Atividade arquivada', `"${activity.title}" foi movida para Arquivadas.`)
+      navigate('/painel', { replace: true })
+    }
+  }
+
   const backPath = isAuthenticated ? '/painel' : '/catalogo'
 
   const content = loading ? (
@@ -151,43 +167,48 @@ export default function ActivityDetailPage() {
         </p>
       </div>
       <Button variant="primary" leftIcon={<ArrowLeft strokeWidth={ICON_STROKE} />} onClick={() => navigate(backPath)}>
-        {isAuthenticated ? 'Voltar ao painel' : 'Voltar ao catálogo'}
+        Voltar para as atividades
       </Button>
     </div>
   ) : (
     <>
       <ActivityDetailContent
         activity={activity}
-        showStatus={isAuthenticated}
+        showStatus={false}
+        relatedActivities={relatedActivities}
+        onSelectRelated={(rel) => navigate(`/atividade/${rel.id}`)}
         onDownloadAttachment={handleDownloadAttachment}
         onDownloadAll={handleDownloadAll}
         downloadingAll={downloadingAll}
         headerActions={
           <>
-            <div className="flex items-center gap-3">
-              <IconButton
-                label={isAuthenticated ? 'Voltar ao painel' : 'Voltar ao catálogo'}
-                icon={<ArrowLeft strokeWidth={ICON_STROKE} />}
-                size="lg"
-                onClick={() => navigate(backPath)}
-              />
-              <span className="body-small font-medium text-neutral-600">
-                {isAuthenticated ? 'Painel de Atividades' : 'Catálogo de Recursos'}
+            <button
+              type="button"
+              onClick={() => navigate(backPath)}
+              className="group inline-flex cursor-pointer items-center gap-3 rounded-[10px] py-1 pr-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-primary-300"
+            >
+              <span className="flex size-10 items-center justify-center rounded-full border border-primary-600/40 bg-white text-primary-700 transition-colors group-hover:bg-primary-100/50">
+                <ArrowLeft strokeWidth={ICON_STROKE} className="size-4" aria-hidden />
               </span>
-            </div>
+              <span className="body-small font-medium text-neutral-800">Voltar para as atividades</span>
+            </button>
 
             {isAuthenticated && (
               <div className="flex flex-wrap items-center gap-2.5">
-                <IconButton
-                  label="Histórico de alterações"
-                  icon={<Clock strokeWidth={ICON_STROKE} />}
-                  size="lg"
-                  onClick={openHistory}
-                />
+                {activity.status === 'publicada' && isAdmin && (
+                  <Button
+                    variant="primary"
+                    size="md"
+                    leftIcon={<Pencil strokeWidth={ICON_STROKE} />}
+                    onClick={() => setConfirmAction('return-to-edit')}
+                  >
+                    Retornar atividade para edição
+                  </Button>
+                )}
 
                 {(activity.status === 'rascunho' || activity.status === 'devolvida') && (
                   <Button
-                    variant="secondary"
+                    variant="primary"
                     size="md"
                     leftIcon={<Pencil strokeWidth={ICON_STROKE} />}
                     onClick={() => navigate(`/painel/atividade/${activity.id}/editar`)}
@@ -206,66 +227,46 @@ export default function ActivityDetailPage() {
                     Revisar atividade
                   </Button>
                 )}
+
+                {isAdmin && activity.status !== 'arquivada' && (
+                  <IconButton
+                    label="Arquivar atividade"
+                    icon={<Archive strokeWidth={ICON_STROKE} />}
+                    size="md"
+                    onClick={() => setConfirmAction('archive')}
+                  />
+                )}
               </div>
             )}
           </>
         }
       />
 
-      {/* Modal de Histórico de Alterações (somente leitura / imutável) */}
-      <Modal
-        open={historyOpen}
-        onClose={() => setHistoryOpen(false)}
-        size="lg"
-        title="Histórico de alterações"
-        description={`Registro cronológico imutável de "${activity.title}".`}
-        footer={<Button onClick={() => setHistoryOpen(false)}>Fechar</Button>}
-      >
-        {historyError ? (
-          <AlertBanner
-            kind="error"
-            title="Não foi possível carregar o histórico"
-            action={
-              <Button size="sm" variant="outline" onClick={openHistory}>
-                Tentar novamente
-              </Button>
-            }
-          >
-            Tente novamente em instantes.
-          </AlertBanner>
-        ) : historyItems === null ? (
-          <div className="flex flex-col gap-4 py-4">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <div key={`hist-skel-${i}`} className="flex gap-3">
-                <div className="size-9 animate-pulse rounded-full bg-primary-100" />
-                <div className="flex flex-1 flex-col gap-2">
-                  <div className="h-4 w-48 animate-pulse rounded bg-primary-100" />
-                  <div className="h-3 w-32 animate-pulse rounded bg-primary-100" />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : historyItems.length === 0 ? (
-          <p className="py-6 text-center body-medium text-neutral-600">Nenhuma alteração registrada ainda.</p>
-        ) : (
-          <ol className="py-2" aria-label="Linha do tempo de alterações">
-            {historyItems.map((entry, idx) => (
-              <HistoryTimelineItem
-                key={entry.id}
-                {...historyEntryToItem(entry)}
-                isLast={idx === historyItems.length - 1}
-              />
-            ))}
-          </ol>
-        )}
-      </Modal>
+      <ConfirmModal
+        open={Boolean(confirmAction)}
+        onClose={() => setConfirmAction(null)}
+        onConfirm={handleConfirmAction}
+        kind={confirmAction === 'archive' ? 'archive' : 'custom'}
+        subject={activity.title}
+        tone="warning"
+        title={confirmAction === 'return-to-edit' ? 'Retornar atividade para edição?' : undefined}
+        confirmLabel={confirmAction === 'return-to-edit' ? 'Retornar para edição' : undefined}
+        description={
+          confirmAction === 'return-to-edit' ? (
+            <>
+              "<strong className="font-medium text-on-surface">{activity.title}</strong>" sairá temporariamente do
+              catálogo público e abrirá direto no editor como rascunho.
+            </>
+          ) : undefined
+        }
+      />
     </>
   )
 
   if (isAuthenticated) {
     return (
-      <InternalPageLayout>
-        <div className="mx-auto w-full max-w-[960px] pb-12">{content}</div>
+      <InternalPageLayout maxWidth={1160}>
+        <div className="mx-auto w-full max-w-[1080px] pb-12">{content}</div>
       </InternalPageLayout>
     )
   }
@@ -273,7 +274,7 @@ export default function ActivityDetailPage() {
   return (
     <div className="flex min-h-dvh flex-col overflow-x-clip bg-neutral-100">
       <PublicHeader links={PUBLIC_LINKS} />
-      <main className="mx-auto w-full max-w-[960px] flex-1 px-5 pt-32 pb-24 sm:px-8 sm:pt-36 md:pt-40 lg:px-0">
+      <main className="mx-auto w-full max-w-[1080px] flex-1 px-5 pt-32 pb-24 sm:px-8 sm:pt-36 md:pt-40 lg:px-0">
         {content}
       </main>
       <PublicFooter />

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import StatusDot, { type StatusTone } from './StatusDot'
+import type { StatusTone } from './StatusDot'
 import { cn } from '@/lib/cn'
 
 export type RoleBadgeVariant = 'orientadora' | 'bolsista' | 'ex-bolsista'
@@ -30,9 +30,9 @@ export const badgeConfig: Record<BadgeVariant, BadgeConfig> = {
   // Status de atividades
   rascunho: { label: 'Rascunho', className: 'bg-info-100 text-info-700 border-info-100', tone: 'info' },
   em_revisao: { label: 'Em revisão', className: 'bg-warning-100 text-warning-700 border-warning-100', tone: 'warning' },
-  devolvida: { label: 'Devolvidas', className: 'bg-danger-100 text-danger-600 border-danger-100', tone: 'danger' },
-  publicada: { label: 'Publicadas', className: 'bg-success-100 text-success-700 border-success-100', tone: 'success' },
-  arquivada: { label: 'Arquivadas', className: 'bg-muted-100 text-muted-700 border-muted-100', tone: 'muted' },
+  devolvida: { label: 'Devolvida', className: 'bg-danger-100 text-danger-600 border-danger-100', tone: 'danger' },
+  publicada: { label: 'Publicada', className: 'bg-success-100 text-success-700 border-success-100', tone: 'success' },
+  arquivada: { label: 'Arquivada', className: 'bg-muted-100 text-muted-700 border-muted-100', tone: 'muted' },
   ajustes_solicitados: {
     label: 'Ajustes solicitados',
     className: 'bg-transparent text-danger-600 border-danger-600/40',
@@ -48,27 +48,25 @@ export interface BadgeProps {
   variant: BadgeVariant
   /** Substitui o rótulo padrão da variante. */
   children?: ReactNode
-  /** Exibe o StatusDot à esquerda (padrão: true para status). */
+  /** Mantido apenas por compatibilidade (bolinha removida por padrão). */
   withDot?: boolean
   count?: number
   size?: 'sm' | 'md'
   className?: string
 }
 
-export default function Badge({ variant, children, withDot, count, size = 'md', className }: BadgeProps) {
+export default function Badge({ variant, children, count, size = 'md', className }: BadgeProps) {
   const config = badgeConfig[variant]
-  const showDot = withDot ?? Boolean(config.tone)
 
   return (
     <span
       className={cn(
         'inline-flex shrink-0 items-center gap-1.5 rounded-full border whitespace-nowrap text-caption font-medium',
-        size === 'sm' ? 'h-5 px-2' : 'h-6 px-2.5',
+        size === 'sm' ? 'h-5 px-2.5' : 'h-6 px-3',
         config.className,
         className,
       )}
     >
-      {showDot && config.tone && <StatusDot tone={config.tone} size="sm" />}
       {children ?? config.label}
       {count !== undefined && <span className="ml-0.5 rounded-full bg-white/70 px-1.5">{count}</span>}
     </span>

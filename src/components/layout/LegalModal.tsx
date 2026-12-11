@@ -17,7 +17,7 @@ export default function LegalModal({ documentId, onClose }: LegalModalProps) {
       onClose={onClose}
       size="lg"
       title={doc?.title}
-      description={doc ? `Atualizado em ${doc.updatedAt}` : undefined}
+      description={doc?.updatedAt ? `Atualizado em ${doc.updatedAt}` : undefined}
       footer={<Button onClick={onClose}>Entendi</Button>}
     >
       {doc && (

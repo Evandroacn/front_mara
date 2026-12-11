@@ -5,7 +5,6 @@ import ActivityCover from './ActivityCover'
 import { getActivityActions, type ActivityActionId } from './activityActions'
 import Avatar from '@/components/ui/Avatar'
 import { badgeConfig } from '@/components/ui/Badge'
-import StatusDot from '@/components/ui/StatusDot'
 import Button from '@/components/ui/Button'
 import Tag from '@/components/ui/Tag'
 import DropdownMenu from '@/components/overlays/DropdownMenu'
@@ -92,7 +91,6 @@ export default function ActivityCard({ activity, variant = 'public', viewerRole,
           <>
             {activity.status === 'devolvida' && (
               <CoverPill tone="danger" className="absolute top-3 left-3 z-10">
-                <StatusDot tone="danger" size="sm" />
                 {badgeConfig.ajustes_solicitados.label}
               </CoverPill>
             )}

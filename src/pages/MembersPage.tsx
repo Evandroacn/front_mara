@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { Mail, Plus, SearchX, User, UserX } from 'lucide-react'
 import InternalPageLayout from '@/components/layout/InternalPageLayout'
 import StatusTabBar, { type StatusTab } from '@/components/layout/StatusTabBar'
@@ -34,7 +33,6 @@ function MemberSkeleton() {
 }
 
 export default function MembersPage() {
-  const navigate = useNavigate()
   const { user, isAdmin } = useAuth()
   const toast = useToast()
 
@@ -57,13 +55,11 @@ export default function MembersPage() {
   const [inviteFieldErrors, setInviteFieldErrors] = useState<{ name?: string; email?: string }>({})
   const [inviteSubmitError, setInviteSubmitError] = useState<string | null>(null)
   const [sendingInvite, setSendingInvite] = useState(false)
-  const [lastCreatedToken, setLastCreatedToken] = useState<string | null>(null)
 
   // Confirmações
   const [memberToToggle, setMemberToToggle] = useState<{ member: MemberUser; kind: 'deactivate' | 'reactivate' } | null>(null)
   const [inviteToCancel, setInviteToCancel] = useState<Invite | null>(null)
 
-  // Se o perfil mudar para bolsista enquanto estiver na aba de convites, volta para Membros ativos.
   useEffect(() => {
     if (!isAdmin && activeTab === 'convites') setActiveTab('ativos')
   }, [isAdmin, activeTab])
@@ -77,7 +73,6 @@ export default function MembersPage() {
         active: activeTab === 'ativos',
       })
       .then((list) => {
-        // Mantém a Orientadora sempre em primeiro lugar na aba Membros ativos.
         const sorted = [...list].sort((a, b) => (a.role === 'admin' ? -1 : b.role === 'admin' ? 1 : a.name.localeCompare(b.name)))
         setMembers(sorted)
       })
@@ -164,7 +159,6 @@ export default function MembersPage() {
     try {
       const created = await invitesService.sendInvite(inviteEmail.trim(), user.name, 'bolsista', inviteName.trim())
       setInviteModalOpen(false)
-      setLastCreatedToken(created.token)
       toast.success('Convite enviado!', `Link válido por 3 dias enviado para ${created.email}.`)
       if (activeTab === 'convites') loadInvites()
     } catch (err) {
@@ -178,7 +172,6 @@ export default function MembersPage() {
     setBusyInviteId(invite.id)
     try {
       const updated = await invitesService.resendInvite(invite.id)
-      setLastCreatedToken(updated.token)
       toast.success('Convite reenviado', `Novo link válido por 3 dias gerado para ${updated.email}.`)
       loadInvites()
     } catch (err) {
@@ -206,7 +199,6 @@ export default function MembersPage() {
   return (
     <InternalPageLayout>
       <div className="mx-auto flex w-full max-w-[1140px] flex-col gap-6 pb-12">
-        {/* Cabeçalho */}
         <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <h1 className="title-h2 text-neutral-900">Membros do Projeto</h1>
 
@@ -236,7 +228,6 @@ export default function MembersPage() {
           </div>
         </header>
 
-        {/* Barra de abas centralizada */}
         <div className="mx-auto w-full max-w-[660px]">
           <StatusTabBar
             tabs={tabs}
@@ -246,23 +237,6 @@ export default function MembersPage() {
           />
         </div>
 
-        {/* Banner opcional de atalho para testar o link do último convite gerado (ambiente mock) */}
-        {isAdmin && lastCreatedToken && (
-          <AlertBanner
-            kind="info"
-            title="Convite gerado no ambiente de demonstração"
-            onDismiss={() => setLastCreatedToken(null)}
-            action={
-              <Button size="sm" variant="outline" onClick={() => navigate(`/cadastro/${lastCreatedToken}`)}>
-                Abrir link de cadastro
-              </Button>
-            }
-          >
-            Link simulado criado: <code className="rounded bg-white/70 px-1.5 py-0.5 font-mono">/cadastro/{lastCreatedToken}</code>
-          </AlertBanner>
-        )}
-
-        {/* Conteúdo da aba ativa */}
         {activeTab === 'convites' && isAdmin ? (
           invitesError ? (
             <AlertBanner
@@ -437,6 +411,7 @@ export default function MembersPage() {
         tone="danger"
         title="Cancelar convite?"
         confirmLabel="Cancelar convite"
+        cancelLabel="Manter convite"
         description={
           <>
             O link enviado para <strong className="font-medium text-on-surface">{inviteToCancel?.email}</strong> será

@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Check, Eye, Lock, Plus, Save, Send } from 'lucide-react'
+import { ArrowLeft, Check, ExternalLink, Eye, Lock, Plus, Save, Send, X } from 'lucide-react'
 import InternalPageLayout from '@/components/layout/InternalPageLayout'
-import StepTabs, { ACTIVITY_STEPS } from '@/components/layout/StepTabs'
 import ActivityDetailContent from '@/components/domain/ActivityDetailContent'
 import { CoverUpload, FileUploadDropzone, type UploadedFile } from '@/components/domain/FileUpload'
 import { MarkdownEditor } from '@/components/domain/Markdown'
@@ -24,8 +23,6 @@ import { ApiError } from '@/services/http'
 import type { Activity, ActivityInput, ActivityType, SchoolLevel } from '@/types'
 import { cn } from '@/lib/cn'
 import { ICON_STROKE } from '@/lib/icons'
-
-type EditorStep = 'info' | 'plano' | 'arquivos'
 
 const MODALITY_OPTIONS: SelectOption[] = [
   { value: 'Desplugada', label: 'Desplugada (sem computador)' },
@@ -66,17 +63,6 @@ const SUBJECT_OPTIONS: SelectOption[] = [
 
 const STANDARD_PILLARS = ['Decomposição', 'Abstração', 'Reconhecimento', 'Algoritmos'] as const
 
-const BNCC_OPTIONS: SelectOption[] = [
-  { value: '[EF01MA01] Utilizar números naturais como indicador de quantidade ou de ordem', label: '[EF01MA01] Números naturais como indicador de quantidade ou ordem' },
-  { value: '[EF03MA10] Identificar regularidades em sequências ordenadas de números naturais', label: '[EF03MA10] Regularidades em sequências ordenadas' },
-  { value: '[EF05CO01] Reconhecer objetos do mundo real e/ou digital que podem ser representados através de listas', label: '[EF05CO01] Representação através de listas' },
-  { value: '[EF06CO02] Elaborar algoritmos que envolvam instruções sequenciais, de repetição e de seleção', label: '[EF06CO02] Algoritmos sequenciais, repetição e seleção' },
-  { value: '[EF07CO03] Construir soluções computacionais de problemas de diferentes áreas do conhecimento', label: '[EF07CO03] Soluções computacionais interdisciplinares' },
-  { value: '[EF08CO01] Construir soluções de problemas usando a técnica de recursão', label: '[EF08CO01] Resolução de problemas com recursão' },
-  { value: '[EF09CO02] Construir soluções usando decomposição e abstração', label: '[EF09CO02] Decomposição e abstração em problemas' },
-  { value: '[EM13CO01] Explorar e construir a solução de problemas por meio da reutilização de partes de soluções existentes', label: '[EM13CO01] Reutilização e modularização de soluções' },
-]
-
 const RELATED_CONTENTS_OPTIONS: SelectOption[] = [
   { value: 'Números Binários', label: 'Números Binários' },
   { value: 'Equação de 2º grau', label: 'Equação de 2º grau' },
@@ -105,6 +91,14 @@ interface FormErrors {
 
 const REVIEW_HELPER = 'Obrigatório para envio à revisão'
 
+function splitLeadColon(text: string): { lead?: string; body: string } {
+  const idx = text.indexOf(':')
+  if (idx > 0 && idx < 65) {
+    return { lead: text.slice(0, idx + 1), body: text.slice(idx + 1).trim() }
+  }
+  return { body: text }
+}
+
 export default function ActivityEditorPage() {
   const { id } = useParams<{ id: string }>()
   const isEditing = Boolean(id)
@@ -112,13 +106,12 @@ export default function ActivityEditorPage() {
   const { user } = useAuth()
   const toast = useToast()
 
-  const [step, setStep] = useState<EditorStep>('info')
   const [loading, setLoading] = useState(isEditing)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [lockMessage, setLockMessage] = useState<string | null>(null)
   const [existing, setExisting] = useState<Activity | null>(null)
 
-  // Campos do formulário
+  // Cabeçalho e metadados
   const [coverUrl, setCoverUrl] = useState<string | undefined>()
   const [title, setTitle] = useState('')
   const [summary, setSummary] = useState('')
@@ -127,14 +120,23 @@ export default function ActivityEditorPage() {
   const [sequence, setSequence] = useState('')
   const [schoolLevel, setSchoolLevel] = useState<SchoolLevel | ''>('')
   const [subject, setSubject] = useState('')
+
+  // Objetivos pedagógicos
+  const [objectives, setObjectives] = useState<string[]>([])
+  const [objectiveInput, setObjectiveInput] = useState('')
+
+  // Corpo e anexos
+  const [description, setDescription] = useState('')
+  const [files, setFiles] = useState<UploadedFile[]>([])
+  const [materials, setMaterials] = useState<string[]>([])
+
+  // Pilares, BNCC e conteúdos
   const [pillars, setPillars] = useState<string[]>([])
   const [otherPillarSelected, setOtherPillarSelected] = useState(false)
   const [customPillar, setCustomPillar] = useState('')
   const [bnccCodes, setBnccCodes] = useState<string[]>([])
+  const [bnccInput, setBnccInput] = useState('')
   const [relatedContents, setRelatedContents] = useState<string[]>([])
-  const [description, setDescription] = useState('')
-  const [files, setFiles] = useState<UploadedFile[]>([])
-  const [materials, setMaterials] = useState<string[]>([])
 
   // Controle de estado
   const [dirty, setDirty] = useState(false)
@@ -178,6 +180,7 @@ export default function ActivityEditorPage() {
         setSequence(data.sequence ?? 'Aula única')
         setSchoolLevel(data.schoolLevels[0] ?? '')
         setSubject(data.subjects[0] ?? '')
+        setObjectives(data.objectives ?? [])
 
         const loadedPillars = data.pillars?.length ? data.pillars : ['Algoritmos']
         const standard = loadedPillars.filter((p) => (STANDARD_PILLARS as readonly string[]).includes(p))
@@ -266,7 +269,35 @@ export default function ActivityEditorPage() {
     })
   }
 
-  const buildPayload = (): ActivityInput => ({
+  const handleAddObjective = () => {
+    const text = objectiveInput.trim()
+    if (!text) return
+    setObjectives((prev) => [...prev, text])
+    setObjectiveInput('')
+    markDirty()
+  }
+
+  const handleRemoveObjective = (index: number) => {
+    setObjectives((prev) => prev.filter((_, i) => i !== index))
+    markDirty()
+  }
+
+  const handleAddBnccCode = () => {
+    const formatted = bnccInput.trim().toUpperCase()
+    if (!formatted) return
+    if (!bnccCodes.includes(formatted)) {
+      setBnccCodes((prev) => [...prev, formatted])
+      markDirty()
+    }
+    setBnccInput('')
+  }
+
+  const handleRemoveBnccCode = (code: string) => {
+    setBnccCodes((prev) => prev.filter((item) => item !== code))
+    markDirty()
+  }
+
+  const buildPayload = (): ActivityInput & { objectives?: string[] } => ({
     title: title.trim() || 'Rascunho sem título',
     summary: summary.trim(),
     description,
@@ -276,6 +307,7 @@ export default function ActivityEditorPage() {
     schoolLevels: schoolLevel ? [schoolLevel] : [],
     subjects: subject ? [subject] : [],
     pillars: effectivePillars,
+    objectives,
     bnccCodes,
     relatedContents,
     coverUrl,
@@ -318,7 +350,7 @@ export default function ActivityEditorPage() {
     }
   }
 
-  const validateForSubmit = (): { valid: boolean; firstErrorStep: EditorStep } => {
+  const validateForSubmit = (): boolean => {
     const next: FormErrors = {}
     const missing: string[] = []
 
@@ -332,23 +364,27 @@ export default function ActivityEditorPage() {
     }
     if (!type) {
       next.type = 'Selecione a modalidade.'
-      missing.push('Modalidade da Atividade')
+      missing.push('Modalidade')
     }
-    if (!durationMinutes) {
-      next.durationMinutes = 'Selecione o tempo por aula.'
-      missing.push('Tempo por aula')
+    if (!subject) {
+      next.subject = 'Selecione a matéria principal.'
+      missing.push('Matéria Principal')
+    }
+    if (!schoolLevel) {
+      next.schoolLevel = 'Selecione o nível escolar.'
+      missing.push('Nível Escolar')
     }
     if (!sequence) {
       next.sequence = 'Selecione a sequência didática.'
       missing.push('Sequência Didática')
     }
-    if (!schoolLevel) {
-      next.schoolLevel = 'Selecione o nível escolar.'
-      missing.push('Nível Escolar Sugerido')
+    if (!durationMinutes) {
+      next.durationMinutes = 'Selecione o tempo por aula.'
+      missing.push('Tempo por aula')
     }
-    if (!subject) {
-      next.subject = 'Selecione a matéria principal.'
-      missing.push('Matéria Principal')
+    if (!description.trim()) {
+      next.description = 'Preencha o passo a passo da aula em Markdown antes de submeter.'
+      missing.push('Passo a Passo da Aula')
     }
     if (otherPillarSelected && !customPillar.trim()) {
       next.customPillar = 'Informe o pilar personalizado ou desmarque a opção "Outro".'
@@ -358,34 +394,16 @@ export default function ActivityEditorPage() {
       next.pillars = 'Selecione pelo menos um pilar do Pensamento Computacional.'
       missing.push('Pilares do Pensamento Computacional')
     }
-    if (!description.trim()) {
-      next.description = 'Preencha o plano de aula em Markdown antes de submeter.'
-      missing.push('Plano de Aula')
-    }
 
     setErrors(next)
     setValidationSummary(missing)
-
-    const hasInfoError = Boolean(
-      next.title ||
-        next.summary ||
-        next.type ||
-        next.durationMinutes ||
-        next.sequence ||
-        next.schoolLevel ||
-        next.subject ||
-        next.pillars ||
-        next.customPillar,
-    )
-    const firstErrorStep: EditorStep = hasInfoError ? 'info' : 'plano'
-    return { valid: missing.length === 0, firstErrorStep }
+    return missing.length === 0
   }
 
   const handleSubmitForReview = async () => {
     if (!user || isLocked) return
-    const { valid, firstErrorStep } = validateForSubmit()
-    if (!valid) {
-      setStep(firstErrorStep)
+    if (!validateForSubmit()) {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
       toast.warning('Campos obrigatórios pendentes', 'Preencha os itens destacados antes de enviar para revisão.')
       return
     }
@@ -417,29 +435,6 @@ export default function ActivityEditorPage() {
     else navigate('/painel')
   }
 
-  const stepsWithCompletion = useMemo(
-    () =>
-      ACTIVITY_STEPS.map((s) => ({
-        ...s,
-        completed:
-          s.id === 'info'
-            ? Boolean(
-                title.trim() &&
-                  summary.trim() &&
-                  type &&
-                  durationMinutes &&
-                  sequence &&
-                  schoolLevel &&
-                  subject &&
-                  effectivePillars.length,
-              )
-            : s.id === 'plano'
-              ? Boolean(description.trim())
-              : files.length > 0 || materials.length > 0,
-      })),
-    [title, summary, type, durationMinutes, sequence, schoolLevel, subject, effectivePillars, description, files, materials],
-  )
-
   const previewActivity = useMemo<Partial<Activity>>(
     () => ({
       title: title.trim(),
@@ -447,10 +442,13 @@ export default function ActivityEditorPage() {
       description,
       type: (type || undefined) as ActivityType | undefined,
       durationMinutes: Number(durationMinutes) || undefined,
+      sequence: sequence || undefined,
       schoolLevels: schoolLevel ? [schoolLevel] : [],
       subjects: subject ? [subject] : [],
+      pillars: effectivePillars,
+      objectives,
       bnccCodes,
-      relatedContents: Array.from(new Set([...effectivePillars, ...relatedContents])),
+      relatedContents,
       coverUrl,
       materials,
       status: existing?.status ?? 'rascunho',
@@ -464,7 +462,25 @@ export default function ActivityEditorPage() {
         uploadedAt: new Date().toISOString(),
       })),
     }),
-    [title, summary, description, type, durationMinutes, schoolLevel, subject, bnccCodes, effectivePillars, relatedContents, coverUrl, materials, existing, user, files],
+    [
+      title,
+      summary,
+      description,
+      type,
+      durationMinutes,
+      sequence,
+      schoolLevel,
+      subject,
+      effectivePillars,
+      objectives,
+      bnccCodes,
+      relatedContents,
+      coverUrl,
+      materials,
+      existing,
+      user,
+      files,
+    ],
   )
 
   const reviewReviewer = existing?.reviewedByName ?? 'Profa. Mara Franklin Bonates'
@@ -472,9 +488,9 @@ export default function ActivityEditorPage() {
   const fieldComments = existing?.status === 'devolvida' ? existing.fieldComments : undefined
 
   return (
-    <InternalPageLayout>
-      <div className="mx-auto flex w-full max-w-[1140px] flex-col gap-6 pb-12">
-        {/* Cabeçalho: Visualizar Preview + Submeter para revisão no topo */}
+    <InternalPageLayout maxWidth={1160}>
+      <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-6 pb-12">
+        {/* Barra superior de ações */}
         <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-3">
             <IconButton
@@ -509,16 +525,6 @@ export default function ActivityEditorPage() {
           </div>
         </header>
 
-        {/* Abas de etapa */}
-        <div className="max-w-[600px]">
-          <StepTabs
-            steps={stepsWithCompletion}
-            value={step}
-            onChange={(next) => setStep(next as EditorStep)}
-            label="Etapas de documentação da atividade"
-          />
-        </div>
-
         {/* Alertas globais */}
         {lockMessage && (
           <AlertBanner kind="warning" title="Edição bloqueada temporariamente">
@@ -532,7 +538,6 @@ export default function ActivityEditorPage() {
         {existing?.status === 'devolvida' && existing.reviewNotes && (
           <ReviewCommentBox
             mode="readonly"
-            fieldLabel="Parecer geral da coordenação"
             comment={existing.reviewNotes}
             reviewerName={reviewReviewer}
             createdAt={reviewDate}
@@ -549,17 +554,18 @@ export default function ActivityEditorPage() {
           </AlertBanner>
         )}
 
-        {/* Corpo principal do formulário */}
+        {/* Canvas unificado espelhando a tela de visualização */}
         {loading ? (
-          <div className="flex flex-col gap-5 rounded-[16px] border border-neutral-300 bg-white p-6 sm:p-8" aria-busy="true">
-            <div className="h-7 w-52 animate-pulse rounded bg-primary-100" />
-            <div className="grid gap-6 md:grid-cols-2">
-              <div className="h-44 animate-pulse rounded-[12px] bg-primary-100" />
+          <div className="flex flex-col gap-6 rounded-[16px] border border-neutral-200 bg-white p-6 sm:p-9" aria-busy="true">
+            <div className="grid gap-6 lg:grid-cols-2">
+              <div className="h-[260px] animate-pulse rounded-[12px] bg-primary-100" />
               <div className="flex flex-col gap-4">
                 <div className="h-14 animate-pulse rounded bg-primary-100" />
-                <div className="h-24 animate-pulse rounded bg-primary-100" />
+                <div className="h-28 animate-pulse rounded bg-primary-100" />
               </div>
             </div>
+            <div className="h-32 animate-pulse rounded-[12px] bg-primary-100/60" />
+            <div className="h-64 animate-pulse rounded-[12px] bg-primary-100/40" />
           </div>
         ) : loadError ? (
           <AlertBanner
@@ -574,333 +580,286 @@ export default function ActivityEditorPage() {
             {loadError}
           </AlertBanner>
         ) : (
-          <section className="flex flex-col gap-8 rounded-[16px] border border-neutral-400/70 bg-neutral-100/95 p-5 shadow-medium backdrop-blur-xs sm:p-8">
-            {/* ETAPA 1 — INFORMAÇÕES INICIAIS */}
-            {step === 'info' && (
-              <div className="flex flex-col gap-8">
-                {/* 1. Informações Iniciais — imagem e campos alinhados na altura */}
-                <div className="flex flex-col gap-5">
-                  <h2 className="subtitle-h3 font-semibold text-neutral-900">1. Informações Iniciais</h2>
-                  <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-stretch">
-                    <div className={cn('flex flex-col lg:pb-6', isLocked && 'pointer-events-none opacity-60')}>
-                      <CoverUpload
-                        value={coverUrl}
-                        className="flex flex-1 flex-col [&>button]:min-h-[210px] [&>button]:flex-1 [&>button]:aspect-auto [&>div]:min-h-[210px] [&>div]:flex-1 [&>div]:aspect-auto"
-                        onChange={(_file, url) => {
-                          setCoverUrl(url ?? undefined)
-                          markDirty()
-                        }}
-                      />
-                    </div>
-                    <div className="flex flex-col justify-between gap-5">
-                      <TextInput
-                        label="Título da Atividade"
-                        required
-                        helperText={REVIEW_HELPER}
-                        placeholder="Ex: Caça aos Bits: Introdução aos Números Binários"
-                        value={title}
-                        error={errors.title}
-                        disabled={isLocked}
-                        onChange={(e) => {
-                          setTitle(e.target.value)
-                          markDirty()
-                          clearFieldError('title')
-                        }}
-                      />
-                      <Textarea
-                        label="Resumo Pedagógico"
-                        required
-                        rows={4}
-                        maxLength={280}
-                        helperText={REVIEW_HELPER}
-                        placeholder="Escreva um resumo breve de até 3 linhas"
-                        value={summary}
-                        error={errors.summary}
-                        disabled={isLocked}
-                        onChange={(e) => {
-                          setSummary(e.target.value)
-                          markDirty()
-                          clearFieldError('summary')
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  {fieldComments?.informacoes_iniciais && (
-                    <ReviewCommentBox
-                      mode="readonly"
-                      fieldLabel="Informações Iniciais"
-                      comment={fieldComments.informacoes_iniciais}
-                      reviewerName={reviewReviewer}
-                      createdAt={reviewDate}
-                    />
-                  )}
-                </div>
-
-                <hr className="border-neutral-300" />
-
-                {/* 2. Parâmetros de Aplicação */}
-                <div className="flex flex-col gap-5">
-                  <h2 className="subtitle-h3 font-semibold text-neutral-900">2. Parâmetros de Aplicação</h2>
-                  <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-                    <SelectInput
-                      label="Modalidade da Atividade"
-                      required
-                      helperText={REVIEW_HELPER}
-                      placeholder="Selecione o tipo de modalidade"
-                      options={MODALITY_OPTIONS}
-                      value={type}
-                      error={errors.type}
-                      disabled={isLocked}
-                      onChange={(val) => {
-                        setType(val as ActivityType)
-                        markDirty()
-                        clearFieldError('type')
-                      }}
-                    />
-
-                    <SelectInput
-                      label="Tempo por aula"
-                      required
-                      helperText={REVIEW_HELPER}
-                      placeholder="Selecione o tempo"
-                      options={DURATION_OPTIONS}
-                      value={durationMinutes}
-                      error={errors.durationMinutes}
-                      disabled={isLocked}
-                      onChange={(val) => {
-                        setDurationMinutes(val)
-                        markDirty()
-                        clearFieldError('durationMinutes')
-                      }}
-                    />
-
-                    <SelectInput
-                      label="Sequência Didática"
-                      required
-                      helperText={REVIEW_HELPER}
-                      placeholder="Selecione a quantidade"
-                      options={SEQUENCE_OPTIONS}
-                      value={sequence}
-                      error={errors.sequence}
-                      disabled={isLocked}
-                      onChange={(val) => {
-                        setSequence(val)
-                        markDirty()
-                        clearFieldError('sequence')
-                      }}
-                    />
-                  </div>
-
-                  {fieldComments?.parametros && (
-                    <ReviewCommentBox
-                      mode="readonly"
-                      fieldLabel="Parâmetros de Aplicação"
-                      comment={fieldComments.parametros}
-                      reviewerName={reviewReviewer}
-                      createdAt={reviewDate}
-                    />
-                  )}
-                </div>
-
-                <hr className="border-neutral-300" />
-
-                {/* 3. Conteúdo */}
-                <div className="flex flex-col gap-5">
-                  <h2 className="subtitle-h3 font-semibold text-neutral-900">3. Conteúdo</h2>
-
-                  <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-                    <SelectInput
-                      label="Nível Escolar Sugerido"
-                      required
-                      helperText={REVIEW_HELPER}
-                      placeholder="Selecione o nível"
-                      options={SCHOOL_LEVEL_OPTIONS}
-                      value={schoolLevel}
-                      error={errors.schoolLevel}
-                      disabled={isLocked}
-                      onChange={(val) => {
-                        setSchoolLevel(val as SchoolLevel)
-                        markDirty()
-                        clearFieldError('schoolLevel')
-                      }}
-                    />
-
-                    <SelectInput
-                      label="Matéria Principal"
-                      required
-                      helperText={REVIEW_HELPER}
-                      placeholder="Selecione a matéria"
-                      options={SUBJECT_OPTIONS}
-                      value={subject}
-                      error={errors.subject}
-                      disabled={isLocked}
-                      onChange={(val) => {
-                        setSubject(val)
-                        markDirty()
-                        clearFieldError('subject')
-                      }}
-                    />
-                  </div>
-
-                  {/* Pilares do Pensamento Computacional — grade simétrica + opção "Outro" */}
-                  <div className="flex flex-col gap-2.5">
-                    <span className="body-small font-medium text-neutral-800">
-                      Pilares do Pensamento Computacional <span className="text-danger-500">*</span>
-                    </span>
-                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
-                      {STANDARD_PILLARS.map((pillar) => {
-                        const selected = pillars.includes(pillar)
-                        return (
-                          <button
-                            key={pillar}
-                            type="button"
-                            aria-pressed={selected}
-                            disabled={isLocked}
-                            onClick={() => togglePillar(pillar)}
-                            className={cn(
-                              'inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-[8px] border px-3 body-small font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary-300',
-                              selected
-                                ? 'border-primary-600 bg-primary-600 text-neutral-100'
-                                : 'border-neutral-300 bg-white text-neutral-800 hover:border-primary-400',
-                              isLocked && 'cursor-not-allowed opacity-50',
-                            )}
-                          >
-                            {selected && <Check strokeWidth={ICON_STROKE} className="size-4 shrink-0" aria-hidden />}
-                            <span className="truncate">{pillar}</span>
-                          </button>
-                        )
-                      })}
-
-                      <button
-                        type="button"
-                        aria-pressed={otherPillarSelected}
-                        disabled={isLocked}
-                        onClick={toggleOtherPillar}
-                        className={cn(
-                          'col-span-2 inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-[8px] border px-3 body-small font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary-300 sm:col-span-1',
-                          otherPillarSelected
-                            ? 'border-primary-600 bg-primary-600 text-neutral-100'
-                            : 'border-neutral-300 bg-white text-neutral-800 hover:border-primary-400',
-                          isLocked && 'cursor-not-allowed opacity-50',
-                        )}
-                      >
-                        {otherPillarSelected ? (
-                          <Check strokeWidth={ICON_STROKE} className="size-4 shrink-0" aria-hidden />
-                        ) : (
-                          <Plus strokeWidth={ICON_STROKE} className="size-4 shrink-0" aria-hidden />
-                        )}
-                        <span>Outro</span>
-                      </button>
-                    </div>
-
-                    {otherPillarSelected && (
-                      <div className="pt-1 animate-pop-in">
-                        <TextInput
-                          label="Qual outro pilar?"
-                          required
-                          placeholder="Digite o pilar personalizado (separe por vírgula se houver mais de um)"
-                          helperText="Campo obrigatório enquanto a opção Outro estiver marcada"
-                          value={customPillar}
-                          error={errors.customPillar}
-                          disabled={isLocked}
-                          onChange={(e) => {
-                            setCustomPillar(e.target.value)
-                            markDirty()
-                            clearFieldError('customPillar')
-                            clearFieldError('pillars')
-                          }}
-                        />
-                      </div>
-                    )}
-
-                    <p className={cn('px-1 text-caption', errors.pillars ? 'text-danger-500' : 'text-neutral-600')}>
-                      {errors.pillars ?? REVIEW_HELPER}
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-                    <MultiSelectInput
-                      label="Códigos da BNCC"
-                      placeholder="Selecione os códigos da BNCC"
-                      options={BNCC_OPTIONS}
-                      value={bnccCodes}
-                      disabled={isLocked}
-                      onChange={(vals) => {
-                        setBnccCodes(vals)
-                        markDirty()
-                      }}
-                    />
-
-                    <MultiSelectInput
-                      label="Conteúdos Relacionados"
-                      placeholder="Selecione os conteúdos"
-                      options={RELATED_CONTENTS_OPTIONS}
-                      value={relatedContents}
-                      disabled={isLocked}
-                      onChange={(vals) => {
-                        setRelatedContents(vals)
-                        markDirty()
-                      }}
-                    />
-                  </div>
-
-                  {fieldComments?.conteudo && (
-                    <ReviewCommentBox
-                      mode="readonly"
-                      fieldLabel="Conteúdo"
-                      comment={fieldComments.conteudo}
-                      reviewerName={reviewReviewer}
-                      createdAt={reviewDate}
-                    />
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* ETAPA 2 — PLANO DE AULA (MARKDOWN) */}
-            {step === 'plano' && (
-              <div className="flex flex-col gap-5">
-                <h2 className="subtitle-h3 font-semibold text-neutral-900">4. Plano de Aula</h2>
-
-                <div className={cn(isLocked && 'pointer-events-none opacity-60')}>
-                  <MarkdownEditor
-                    label="Conteúdo do Plano de Aula"
-                    required
-                    minRows={14}
-                    helperText={`${REVIEW_HELPER} • Suporta títulos, negrito, itálico, listas, links, código e imagens.`}
-                    placeholder="Descreva objetivos, passo a passo da aula, mediação pedagógica, exemplos e avaliação usando Markdown..."
-                    value={description}
-                    error={errors.description}
-                    onChange={(val) => {
-                      setDescription(val)
+          <div className="overflow-hidden rounded-[16px] border border-primary-600/25 bg-white shadow-medium">
+            {/* 1. CABEÇALHO DA ATIVIDADE (espelha Capa + Título + Resumo + Tags do topo) */}
+            <section className="flex flex-col gap-7 p-6 sm:p-9">
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:items-stretch lg:gap-9">
+                <div className={cn('flex flex-col lg:pb-6', isLocked && 'pointer-events-none opacity-60')}>
+                  <CoverUpload
+                    value={coverUrl}
+                    className="flex flex-1 flex-col [&>button]:min-h-[240px] [&>button]:flex-1 [&>button]:aspect-auto [&>div]:min-h-[240px] [&>div]:flex-1 [&>div]:aspect-auto"
+                    onChange={(_file, url) => {
+                      setCoverUrl(url ?? undefined)
                       markDirty()
-                      clearFieldError('description')
                     }}
                   />
                 </div>
 
-                {fieldComments?.plano_de_aula && (
+                <div className="flex flex-col justify-between gap-5">
+                  <TextInput
+                    label="Título da Atividade"
+                    required
+                    helperText={REVIEW_HELPER}
+                    placeholder="Ex: Receita de Bolo com Algoritmo"
+                    value={title}
+                    error={errors.title}
+                    disabled={isLocked}
+                    onChange={(e) => {
+                      setTitle(e.target.value)
+                      markDirty()
+                      clearFieldError('title')
+                    }}
+                  />
+
+                  <Textarea
+                    label="Resumo Pedagógico"
+                    required
+                    rows={4}
+                    maxLength={280}
+                    helperText={REVIEW_HELPER}
+                    placeholder="Escreva um resumo breve de até 3 linhas (aparece no card do catálogo e abaixo do título)"
+                    value={summary}
+                    error={errors.summary}
+                    disabled={isLocked}
+                    onChange={(e) => {
+                      setSummary(e.target.value)
+                      markDirty()
+                      clearFieldError('summary')
+                    }}
+                  />
+                </div>
+              </div>
+
+              {fieldComments?.informacoes_iniciais && (
+                <ReviewCommentBox
+                  mode="readonly"
+                  fieldLabel="Informações Iniciais"
+                  comment={fieldComments.informacoes_iniciais}
+                  reviewerName={reviewReviewer}
+                  createdAt={reviewDate}
+                />
+              )}
+
+              {/* Etiquetas que aparecem acima do título na página publicada */}
+              <div className="flex flex-col gap-4 border-t border-neutral-200 pt-6">
+                <div className="flex flex-col gap-0.5">
+                  <h2 className="body-small font-semibold text-neutral-900">Classificação e Aplicação</h2>
+                  <p className="text-caption text-neutral-600">
+                    Esses campos geram as tags exibidas no topo da atividade e nos cards do catálogo.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <SelectInput
+                    label="Modalidade"
+                    required
+                    helperText={REVIEW_HELPER}
+                    placeholder="Selecione a modalidade"
+                    options={MODALITY_OPTIONS}
+                    value={type}
+                    error={errors.type}
+                    disabled={isLocked}
+                    onChange={(val) => {
+                      setType(val as ActivityType)
+                      markDirty()
+                      clearFieldError('type')
+                    }}
+                  />
+
+                  <SelectInput
+                    label="Matéria Principal"
+                    required
+                    helperText={REVIEW_HELPER}
+                    placeholder="Selecione a matéria"
+                    options={SUBJECT_OPTIONS}
+                    value={subject}
+                    error={errors.subject}
+                    disabled={isLocked}
+                    onChange={(val) => {
+                      setSubject(val)
+                      markDirty()
+                      clearFieldError('subject')
+                    }}
+                  />
+
+                  <SelectInput
+                    label="Nível Escolar"
+                    required
+                    helperText={REVIEW_HELPER}
+                    placeholder="Selecione o nível"
+                    options={SCHOOL_LEVEL_OPTIONS}
+                    value={schoolLevel}
+                    error={errors.schoolLevel}
+                    disabled={isLocked}
+                    onChange={(val) => {
+                      setSchoolLevel(val as SchoolLevel)
+                      markDirty()
+                      clearFieldError('schoolLevel')
+                    }}
+                  />
+
+                  <SelectInput
+                    label="Sequência Didática"
+                    required
+                    helperText={REVIEW_HELPER}
+                    placeholder="Selecione a sequência"
+                    options={SEQUENCE_OPTIONS}
+                    value={sequence}
+                    error={errors.sequence}
+                    disabled={isLocked}
+                    onChange={(val) => {
+                      setSequence(val)
+                      markDirty()
+                      clearFieldError('sequence')
+                    }}
+                  />
+
+                  <SelectInput
+                    label="Tempo por aula"
+                    required
+                    helperText={REVIEW_HELPER}
+                    placeholder="Selecione a duração"
+                    options={DURATION_OPTIONS}
+                    value={durationMinutes}
+                    error={errors.durationMinutes}
+                    disabled={isLocked}
+                    onChange={(val) => {
+                      setDurationMinutes(val)
+                      markDirty()
+                      clearFieldError('durationMinutes')
+                    }}
+                  />
+                </div>
+
+                {fieldComments?.parametros && (
                   <ReviewCommentBox
                     mode="readonly"
-                    fieldLabel="Plano de Aula"
-                    comment={fieldComments.plano_de_aula}
+                    fieldLabel="Parâmetros de Aplicação"
+                    comment={fieldComments.parametros}
                     reviewerName={reviewReviewer}
                     createdAt={reviewDate}
                   />
                 )}
               </div>
-            )}
+            </section>
 
-            {/* ETAPA 3 — ARQUIVOS E MATERIAIS */}
-            {step === 'arquivos' && (
-              <div className="flex flex-col gap-6">
-                <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-                  <div className="flex flex-col gap-4">
-                    <div>
-                      <h2 className="subtitle-h3 font-semibold text-neutral-900">5. Arquivos da Aula</h2>
-                      <p className="body-small text-neutral-600">
-                        Realize o upload dos arquivos necessários para aplicação
+            {/* 2. FAIXA DE OBJETIVOS PEDAGÓGICOS (espelha a 1ª faixa azul-marinho) */}
+            <section className="flex flex-col gap-5 border-y border-primary-200/80 bg-primary-100/35 px-6 py-7 sm:px-9 sm:py-8">
+              <div className="flex flex-col gap-1">
+                <h2 className="text-[20px] font-bold tracking-[-0.01em] text-primary-900">Objetivos Pedagógicos</h2>
+                <p className="body-small text-neutral-600">
+                  Exibidos em destaque logo abaixo do cabeçalho. Use <strong className="font-medium text-neutral-800">Título: descrição</strong> para destacar o início em negrito.
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                <div className="flex-1">
+                  <TextInput
+                    label="Novo objetivo"
+                    placeholder="Ex: Compreender algoritmos: Identificar como instruções ordenadas resolvem problemas do cotidiano."
+                    value={objectiveInput}
+                    disabled={isLocked}
+                    onChange={(e) => setObjectiveInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        handleAddObjective()
+                      }
+                    }}
+                  />
+                </div>
+                <Button
+                  variant="outline"
+                  size="md"
+                  disabled={isLocked || !objectiveInput.trim()}
+                  leftIcon={<Plus strokeWidth={ICON_STROKE} />}
+                  onClick={handleAddObjective}
+                  className="h-[48px] bg-white"
+                >
+                  Adicionar
+                </Button>
+              </div>
+
+              {objectives.length > 0 && (
+                <ol className="flex flex-col gap-2.5">
+                  {objectives.map((item, index) => {
+                    const { lead, body } = splitLeadColon(item)
+                    return (
+                      <li
+                        key={`${item}-${index}`}
+                        className="flex items-start justify-between gap-3 rounded-[10px] border border-primary-200/80 bg-white px-4 py-3"
+                      >
+                        <p className="body-small leading-relaxed text-neutral-800">
+                          <span className="font-semibold text-primary-800">{index + 1}. </span>
+                          {lead && <strong className="font-semibold text-neutral-900">{lead} </strong>}
+                          <span>{body}</span>
+                        </p>
+                        {!isLocked && (
+                          <button
+                            type="button"
+                            aria-label={`Remover objetivo ${index + 1}`}
+                            onClick={() => handleRemoveObjective(index)}
+                            className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-neutral-500 transition-colors hover:bg-neutral-200/70 hover:text-neutral-900"
+                          >
+                            <X strokeWidth={ICON_STROKE} className="size-4" />
+                          </button>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ol>
+              )}
+            </section>
+
+            {/* 3. CORPO EM 2 COLUNAS (espelha Passo a Passo à esquerda + Anexos e Materiais na direita) */}
+            <section className="px-6 py-8 sm:px-9 sm:py-10">
+              <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-9">
+                {/* Coluna esquerda — Passo a Passo da Aula (Markdown) */}
+                <div className="flex min-w-0 flex-col gap-4">
+                  <div className="flex flex-col gap-0.5">
+                    <h2 className="text-[20px] font-bold tracking-[-0.01em] text-neutral-900">
+                      Passo a Passo da Aula <span className="text-danger-500">*</span>
+                    </h2>
+                    <p className="body-small text-neutral-600">
+                      Este conteúdo em Markdown é exatamente o que aparece no planejamento da aula.
+                    </p>
+                  </div>
+
+                  <div className={cn(isLocked && 'pointer-events-none opacity-60')}>
+                    <MarkdownEditor
+                      label="Conteúdo do Passo a Passo (Markdown)"
+                      required
+                      minRows={16}
+                      helperText={`${REVIEW_HELPER} • Suporta títulos, negrito, itálico, listas, links, código e imagens.`}
+                      placeholder="Ex: ## 1. Introdução&#10;Comece provocando a curiosidade da turma..."
+                      value={description}
+                      error={errors.description}
+                      onChange={(val) => {
+                        setDescription(val)
+                        markDirty()
+                        clearFieldError('description')
+                      }}
+                    />
+                  </div>
+
+                  {fieldComments?.plano_de_aula && (
+                    <ReviewCommentBox
+                      mode="readonly"
+                      fieldLabel="Plano de Aula"
+                      comment={fieldComments.plano_de_aula}
+                      reviewerName={reviewReviewer}
+                      createdAt={reviewDate}
+                    />
+                  )}
+                </div>
+
+                {/* Coluna direita — Cards de Arquivos anexos + Materiais Necessários */}
+                <aside className="flex flex-col gap-5">
+                  <div className="flex flex-col gap-3 rounded-[12px] border border-primary-600/30 bg-neutral-100/50 p-5">
+                    <div className="flex flex-col gap-0.5">
+                      <h3 className="subtitle-h3 text-neutral-900">Arquivos anexos</h3>
+                      <p className="text-caption text-neutral-600">
+                        PDFs, slides ou fichas para o professor baixar na barra lateral.
                       </p>
                     </div>
                     <FileUploadDropzone
@@ -914,17 +873,17 @@ export default function ActivityEditorPage() {
                     />
                   </div>
 
-                  <div className="flex flex-col gap-4">
-                    <div>
-                      <h2 className="subtitle-h3 font-semibold text-neutral-900">6. Materiais para Aplicação</h2>
-                      <p className="body-small text-neutral-600">
-                        Liste recursos físicos ou digitais necessários na escola
+                  <div className="flex flex-col gap-3 rounded-[12px] border border-primary-600/30 bg-neutral-100/50 p-5">
+                    <div className="flex flex-col gap-0.5">
+                      <h3 className="subtitle-h3 text-neutral-900">Materiais Necessários</h3>
+                      <p className="text-caption text-neutral-600">
+                        Aparecem como checklist interativo para o professor se organizar.
                       </p>
                     </div>
                     <div className={cn(isLocked && 'pointer-events-none opacity-60')}>
                       <MaterialListInput
-                        label="Materiais Necessários"
-                        placeholder="Adicionar outro material"
+                        label="Lista de materiais"
+                        placeholder="Ex: Papel quadriculado (1 folha por aluno)"
                         value={materials}
                         onChange={(next) => {
                           setMaterials(next)
@@ -933,22 +892,210 @@ export default function ActivityEditorPage() {
                       />
                     </div>
                   </div>
+
+                  {fieldComments?.arquivos_e_materiais && (
+                    <ReviewCommentBox
+                      mode="readonly"
+                      fieldLabel="Arquivos e Materiais"
+                      comment={fieldComments.arquivos_e_materiais}
+                      reviewerName={reviewReviewer}
+                      createdAt={reviewDate}
+                    />
+                  )}
+                </aside>
+              </div>
+            </section>
+
+            {/* 4. FAIXA FINAL DE FUNDAMENTOS (espelha a 2ª faixa azul: Pilares, BNCC e Conteúdos) */}
+            <section className="flex flex-col gap-6 border-t border-primary-200/80 bg-primary-100/35 px-6 py-8 sm:px-9 sm:py-9">
+              <div className="flex flex-col gap-0.5">
+                <h2 className="text-[20px] font-bold tracking-[-0.01em] text-primary-900">
+                  Pilares, BNCC e Conteúdos Relacionados
+                </h2>
+                <p className="body-small text-neutral-600">
+                  Exibidos no bloco azul de fechamento logo abaixo do passo a passo da aula.
+                </p>
+              </div>
+
+              {/* Pilares do Pensamento Computacional */}
+              <div className="flex flex-col gap-2.5">
+                <span className="body-small font-medium text-neutral-800">
+                  Pilares do Pensamento Computacional <span className="text-danger-500">*</span>
+                </span>
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+                  {STANDARD_PILLARS.map((pillar) => {
+                    const selected = pillars.includes(pillar)
+                    return (
+                      <button
+                        key={pillar}
+                        type="button"
+                        aria-pressed={selected}
+                        disabled={isLocked}
+                        onClick={() => togglePillar(pillar)}
+                        className={cn(
+                          'inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-[8px] border px-3 body-small font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary-300',
+                          selected
+                            ? 'border-secondary-500 bg-secondary-500 font-semibold text-on-secondary'
+                            : 'border-neutral-300 bg-white text-neutral-800 hover:border-primary-400',
+                          isLocked && 'cursor-not-allowed opacity-50',
+                        )}
+                      >
+                        {selected && <Check strokeWidth={ICON_STROKE} className="size-4 shrink-0" aria-hidden />}
+                        <span className="truncate">{pillar}</span>
+                      </button>
+                    )
+                  })}
+
+                  <button
+                    type="button"
+                    aria-pressed={otherPillarSelected}
+                    disabled={isLocked}
+                    onClick={toggleOtherPillar}
+                    className={cn(
+                      'col-span-2 inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-[8px] border px-3 body-small font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary-300 sm:col-span-1',
+                      otherPillarSelected
+                        ? 'border-secondary-500 bg-secondary-500 font-semibold text-on-secondary'
+                        : 'border-neutral-300 bg-white text-neutral-800 hover:border-primary-400',
+                      isLocked && 'cursor-not-allowed opacity-50',
+                    )}
+                  >
+                    {otherPillarSelected ? (
+                      <Check strokeWidth={ICON_STROKE} className="size-4 shrink-0" aria-hidden />
+                    ) : (
+                      <Plus strokeWidth={ICON_STROKE} className="size-4 shrink-0" aria-hidden />
+                    )}
+                    <span>Outro</span>
+                  </button>
                 </div>
 
-                {fieldComments?.arquivos_e_materiais && (
-                  <ReviewCommentBox
-                    mode="readonly"
-                    fieldLabel="Arquivos e Materiais"
-                    comment={fieldComments.arquivos_e_materiais}
-                    reviewerName={reviewReviewer}
-                    createdAt={reviewDate}
-                  />
+                {otherPillarSelected && (
+                  <div className="pt-1 animate-pop-in">
+                    <TextInput
+                      label="Qual outro pilar?"
+                      required
+                      placeholder="Digite o pilar personalizado (separe por vírgula se houver mais de um)"
+                      helperText="Campo obrigatório enquanto a opção Outro estiver marcada"
+                      value={customPillar}
+                      error={errors.customPillar}
+                      disabled={isLocked}
+                      onChange={(e) => {
+                        setCustomPillar(e.target.value)
+                        markDirty()
+                        clearFieldError('customPillar')
+                        clearFieldError('pillars')
+                      }}
+                    />
+                  </div>
                 )}
-              </div>
-            )}
 
-            {/* Rodapé do card: apenas Cancelar e Salvar rascunho */}
-            <footer className="flex flex-col-reverse items-stretch justify-end gap-3 border-t border-neutral-300 pt-6 sm:flex-row sm:items-center">
+                <p className={cn('px-1 text-caption', errors.pillars ? 'text-danger-500' : 'text-neutral-600')}>
+                  {errors.pillars ?? REVIEW_HELPER}
+                </p>
+              </div>
+
+              {/* Códigos da BNCC + Conteúdos Relacionados */}
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-end gap-2">
+                    <div className="flex-1">
+                      <TextInput
+                        label="Códigos da BNCC"
+                        placeholder="Ex: EF06CO02"
+                        value={bnccInput}
+                        disabled={isLocked}
+                        onChange={(e) => setBnccInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            handleAddBnccCode()
+                          }
+                        }}
+                      />
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="md"
+                      disabled={isLocked || !bnccInput.trim()}
+                      leftIcon={<Plus strokeWidth={ICON_STROKE} />}
+                      onClick={handleAddBnccCode}
+                      className="h-[48px] bg-white"
+                    >
+                      Adicionar
+                    </Button>
+                  </div>
+
+                  {bnccCodes.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {bnccCodes.map((code) => (
+                        <span
+                          key={code}
+                          className="inline-flex items-center gap-1.5 rounded-[8px] bg-secondary-500 px-2.5 py-1 text-caption font-semibold text-on-secondary"
+                        >
+                          <span>{code}</span>
+                          {!isLocked && (
+                            <button
+                              type="button"
+                              aria-label={`Remover código ${code}`}
+                              onClick={() => handleRemoveBnccCode(code)}
+                              className="flex size-4 cursor-pointer items-center justify-center rounded-full hover:bg-black/10"
+                            >
+                              <X strokeWidth={2} className="size-3" />
+                            </button>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-caption text-neutral-600">
+                    <span>Consultar códigos:</span>
+                    <a
+                      href="https://www.gov.br/mec/pt-br/cne/base-nacional-comum-curricular-bncc"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-medium text-primary-600 underline-offset-4 hover:underline"
+                    >
+                      BNCC Oficial (MEC)
+                      <ExternalLink strokeWidth={ICON_STROKE} className="size-3" aria-hidden />
+                    </a>
+                    <a
+                      href="https://www.gov.br/mec/pt-br/escolas-conectadas/arquivos/BNCCComputaoCompletodiagramado.pdf"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-medium text-primary-600 underline-offset-4 hover:underline"
+                    >
+                      BNCC Computação (PDF)
+                      <ExternalLink strokeWidth={ICON_STROKE} className="size-3" aria-hidden />
+                    </a>
+                  </div>
+                </div>
+
+                <MultiSelectInput
+                  label="Conteúdos Relacionados"
+                  placeholder="Selecione os conteúdos"
+                  options={RELATED_CONTENTS_OPTIONS}
+                  value={relatedContents}
+                  disabled={isLocked}
+                  onChange={(vals) => {
+                    setRelatedContents(vals)
+                    markDirty()
+                  }}
+                />
+              </div>
+
+              {fieldComments?.conteudo && (
+                <ReviewCommentBox
+                  mode="readonly"
+                  fieldLabel="Conteúdo"
+                  comment={fieldComments.conteudo}
+                  reviewerName={reviewReviewer}
+                  createdAt={reviewDate}
+                />
+              )}
+            </section>
+
+            {/* Rodapé do editor */}
+            <footer className="flex flex-col-reverse items-stretch justify-between gap-3 border-t border-neutral-200 bg-white px-6 py-5 sm:flex-row sm:items-center sm:px-9">
               <Button
                 variant="ghost"
                 size="lg"
@@ -957,18 +1104,31 @@ export default function ActivityEditorPage() {
               >
                 Cancelar
               </Button>
-              <Button
-                variant="primary"
-                size="lg"
-                leftIcon={<Save strokeWidth={ICON_STROKE} />}
-                isLoading={savingDraft}
-                disabled={isLocked || submitting}
-                onClick={handleSaveDraft}
-              >
-                Salvar rascunho
-              </Button>
+
+              <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center">
+                <Button
+                  variant="outline"
+                  size="lg"
+                  leftIcon={<Save strokeWidth={ICON_STROKE} />}
+                  isLoading={savingDraft}
+                  disabled={isLocked || submitting}
+                  onClick={handleSaveDraft}
+                >
+                  Salvar rascunho
+                </Button>
+                <Button
+                  variant="primary"
+                  size="lg"
+                  leftIcon={<Send strokeWidth={ICON_STROKE} />}
+                  isLoading={submitting}
+                  disabled={isLocked || savingDraft}
+                  onClick={handleSubmitForReview}
+                >
+                  Submeter para revisão
+                </Button>
+              </div>
             </footer>
-          </section>
+          </div>
         )}
       </div>
 
@@ -984,7 +1144,7 @@ export default function ActivityEditorPage() {
         <ActivityDetailContent activity={previewActivity} showStatus isPreview />
       </Modal>
 
-      {/* Modal: Descartar alterações (sem ícone de alerta; Cancelar como primário azul e Descartar como botão texto) */}
+      {/* Modal: Descartar alterações */}
       <Modal
         open={cancelConfirmOpen}
         onClose={() => setCancelConfirmOpen(false)}
